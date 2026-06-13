@@ -1,11 +1,12 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useRef, type MutableRefObject } from "react";
 import { useReducedMotion } from "framer-motion";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import type { HandControlState } from "@/lib/handGestures";
 
 export interface CoreHandle {
   /** 인식 시 코어를 밝게 부풀리는 펄스 (RECOGNIZING FX) */
@@ -15,6 +16,8 @@ export interface CoreHandle {
 interface CoreProps {
   /** 모듈 ACTIVE 시 코어를 흐리게 (가독성 확보) */
   dimmed?: boolean;
+  /** MediaPipe 손 제스처 제어 (?gesture=1) */
+  handControlRef?: MutableRefObject<HandControlState>;
 }
 
 /**
@@ -22,7 +25,10 @@ interface CoreProps {
  * 노드 구체 + 연결선 + 다층 소프트 글로우. DESIGN_SYSTEM §1, §6.
  * 'use client' + dynamic(ssr:false)로 마운트되어야 한다.
  */
-const Core = forwardRef<CoreHandle, CoreProps>(function Core({ dimmed }, ref) {
+const Core = forwardRef<CoreHandle, CoreProps>(function Core(
+  { dimmed, handControlRef },
+  ref,
+) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const boostRef = useRef(0);
   const reduce = useReducedMotion();
@@ -192,6 +198,45 @@ const Core = forwardRef<CoreHandle, CoreProps>(function Core({ dimmed }, ref) {
     addCore(1.6, 0.3, 0xa9c6ff);
     addCore(0.9, 0.5, 0xe6f0ff);
 
+    // 커서 추적 글로우 — 코어 앞쪽 평면에 떠서 블룸과 합성.
+    // group과 분리(회전 없음), depthTest=false로 항상 위에 번진다.
+    const GLOW_Z = 2.0;
+    const GLOW_BASE_OP = 0.17;
+    const GLOW_BASE_SCALE = 1.35;
+    const glowMat = new THREE.SpriteMaterial({
+      map: TEX_SOFT,
+      color: COL_FROM.clone(),
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: false,
+      opacity: 0,
+    });
+    const cursorGlow = new THREE.Sprite(glowMat);
+    cursorGlow.scale.setScalar(GLOW_BASE_SCALE);
+    cursorGlow.position.set(0, 0, GLOW_Z);
+    scene.add(cursorGlow);
+
+    const glowPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -GLOW_Z);
+    const glowRay = new THREE.Raycaster();
+    const glowNdc = new THREE.Vector2();
+    const glowHit = new THREE.Vector3();
+    const glowPos = new THREE.Vector3(0, 0, GLOW_Z);
+    const glowTarget = new THREE.Vector3(0, 0, GLOW_Z);
+    let glowOp = 0;
+    let px = window.innerWidth / 2;
+    let py = window.innerHeight / 2;
+    let pointerIn = true;
+
+    const screenToGlow = (x: number, y: number) => {
+      glowNdc.set(
+        (x / window.innerWidth) * 2 - 1,
+        -(y / window.innerHeight) * 2 + 1,
+      );
+      glowRay.setFromCamera(glowNdc, camera);
+      return glowRay.ray.intersectPlane(glowPlane, glowHit);
+    };
+
     // 블룸 컴포저
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
@@ -217,27 +262,64 @@ const Core = forwardRef<CoreHandle, CoreProps>(function Core({ dimmed }, ref) {
     let mx = 0;
     let my = 0;
     const onPointer = (e: PointerEvent) => {
+      px = e.clientX;
+      py = e.clientY;
+      pointerIn = true;
       tx = (e.clientX / window.innerWidth - 0.5) * 0.5;
       ty = (e.clientY / window.innerHeight - 0.5) * 0.5;
     };
+    const onPointerLeave = () => {
+      pointerIn = false;
+    };
+    const onPointerEnter = () => {
+      pointerIn = true;
+    };
     window.addEventListener("pointermove", onPointer);
+    document.documentElement.addEventListener("mouseleave", onPointerLeave);
+    document.documentElement.addEventListener("mouseenter", onPointerEnter);
 
     let t = 0;
     let raf = 0;
+    let appliedZoom = 5.4;
+    let appliedScale = 1;
+    let autoRotY = 0;
     const animate = () => {
       raf = requestAnimationFrame(animate);
       t += 0.016;
       const boost = boostRef.current;
+      const hc = handControlRef?.current;
+      const handMode = hc?.mode ?? "idle";
+
       if (!reduce) {
-        group.rotation.y += 0.0016 + boost * 0.02;
-        group.rotation.x = Math.sin(t * 0.15) * 0.12;
+        const autoSpin = handMode === "rotate" ? 0.0008 : 0.0016 + boost * 0.02;
+        autoRotY += autoSpin;
         mx += (tx - mx) * 0.04;
         my += (ty - my) * 0.04;
-        group.rotation.y += mx * 0.02;
-        group.rotation.x += my * 0.04;
+        if (handMode !== "rotate") {
+          autoRotY += mx * 0.02;
+        }
       }
+
+      let autoRotX = reduce ? 0 : Math.sin(t * 0.15) * (handMode === "rotate" ? 0.05 : 0.12);
+      if (!reduce && handMode !== "rotate") {
+        autoRotX += my * 0.04;
+      }
+
+      if (hc) {
+        appliedZoom += (hc.zoom - appliedZoom) * 0.11;
+        appliedScale += (hc.scale - appliedScale) * 0.1;
+        camera.position.z = appliedZoom;
+      } else {
+        appliedZoom += (5.4 - appliedZoom) * 0.04;
+        appliedScale += (1 - appliedScale) * 0.05;
+        camera.position.z = appliedZoom;
+      }
+
+      group.rotation.y = autoRotY + (hc?.rotY ?? 0);
+      group.rotation.x = autoRotX + (hc?.rotX ?? 0);
+
       const br = reduce ? 1 : 1 + Math.sin(t * 1.57) * 0.045;
-      group.scale.setScalar(br);
+      group.scale.setScalar(br * appliedScale);
       boostRef.current *= 0.94;
       pMat.size = 0.13 + boost * 0.09;
       lMat.opacity = 0.18 + boost * 0.5;
@@ -249,7 +331,28 @@ const Core = forwardRef<CoreHandle, CoreProps>(function Core({ dimmed }, ref) {
         s.scale.setScalar(u.base * br * (1 + fl) + boost * (1.6 - i * 0.3));
         s.material.opacity = u.op * (1 + fl * 0.6) + boost * 0.12;
       });
-      bloom.strength = 0.85 + boost * 0.6;
+
+      // 커서 글로우 — 부드러운 추적 + 코어 색상 그라데이션
+      if (!reduce && pointerIn && screenToGlow(px, py)) {
+        glowTarget.copy(glowHit);
+        glowPos.lerp(glowTarget, 0.065);
+        cursorGlow.position.copy(glowPos);
+        const targetOp = GLOW_BASE_OP + boost * 0.1;
+        glowOp += (targetOp - glowOp) * 0.08;
+        const breath = Math.sin(t * 1.4) * 0.06;
+        cursorGlow.scale.setScalar(
+          GLOW_BASE_SCALE * (1 + breath) + boost * 0.35,
+        );
+        const colorMix =
+          0.35 + THREE.MathUtils.clamp((glowPos.y + 1.8) / 3.6, 0, 1) * 0.45;
+        glowMat.color.copy(COL_FROM).lerp(COL_TO, colorMix);
+      } else {
+        glowOp += (0 - glowOp) * 0.12;
+      }
+      glowMat.opacity = glowOp;
+
+      bloom.strength =
+        0.85 + boost * 0.6 + glowOp * 0.15 + (hc?.active ? 0.12 : 0);
       composer.render();
     };
     animate();
@@ -258,17 +361,20 @@ const Core = forwardRef<CoreHandle, CoreProps>(function Core({ dimmed }, ref) {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("pointermove", onPointer);
+      document.documentElement.removeEventListener("mouseleave", onPointerLeave);
+      document.documentElement.removeEventListener("mouseenter", onPointerEnter);
       composer.dispose();
       renderer.dispose();
       pGeo.dispose();
       lGeo.dispose();
       pMat.dispose();
       lMat.dispose();
+      glowMat.dispose();
       TEX_DOT.dispose();
       TEX_SOFT.dispose();
       coreLayers.forEach((s) => s.material.dispose());
     };
-  }, [reduce]);
+  }, [reduce, handControlRef]);
 
   return (
     <canvas

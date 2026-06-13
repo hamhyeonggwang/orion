@@ -1,0 +1,110 @@
+"use client";
+
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
+import {
+  FilesetResolver,
+  HandLandmarker,
+} from "@mediapipe/tasks-vision";
+import {
+  HAND_CONTROL_DEFAULT,
+  processHandGestures,
+  type HandControlState,
+} from "./handGestures";
+
+const WASM =
+  "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm";
+const MODEL =
+  "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
+
+/**
+ * MediaPipe HandLandmarker → handControlRef 갱신.
+ * enabled=false면 카메라/모델을 올리지 않는다.
+ */
+export function useHandControl(
+  handControlRef: MutableRefObject<HandControlState>,
+  enabled: boolean,
+): { ready: boolean; error: string | null } {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const prevPalmRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!enabled) {
+      setReady(false);
+      setError(null);
+      return;
+    }
+
+    handControlRef.current = { ...HAND_CONTROL_DEFAULT };
+
+    let cancelled = false;
+    let raf = 0;
+    let landmarker: HandLandmarker | null = null;
+    let stream: MediaStream | null = null;
+    const video = document.createElement("video");
+    video.setAttribute("playsinline", "");
+    video.muted = true;
+    video.style.cssText =
+      "position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;";
+
+    const tick = () => {
+      if (cancelled || !landmarker) return;
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        const result = landmarker.detectForVideo(video, performance.now());
+        const { state, palm } = processHandGestures({
+          landmarks: result.landmarks,
+          prevPalm: prevPalmRef.current,
+          state: handControlRef.current ?? HAND_CONTROL_DEFAULT,
+        });
+        handControlRef.current = state;
+        prevPalmRef.current = palm;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    (async () => {
+      try {
+        document.body.appendChild(video);
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: 640, height: 480 },
+          audio: false,
+        });
+        if (cancelled) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        video.srcObject = stream;
+        await video.play();
+
+        const vision = await FilesetResolver.forVisionTasks(WASM);
+        landmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath: MODEL, delegate: "GPU" },
+          runningMode: "VIDEO",
+          numHands: 2,
+        });
+
+        if (cancelled) return;
+        setReady(true);
+        setError(null);
+        raf = requestAnimationFrame(tick);
+      } catch (e) {
+        setError(
+          e instanceof Error ? e.message : "카메라 또는 손 인식 초기화 실패",
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(raf);
+      setReady(false);
+      stream?.getTracks().forEach((t) => t.stop());
+      video.remove();
+      landmarker?.close();
+      prevPalmRef.current = null;
+      handControlRef.current = { ...HAND_CONTROL_DEFAULT };
+    };
+  }, [enabled, handControlRef]);
+
+  return { ready, error };
+}

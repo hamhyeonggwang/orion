@@ -5,6 +5,9 @@ import Core, { type CoreHandle } from "@/components/Core";
 import CommandBar from "@/components/CommandBar";
 import SummonLayer from "@/components/SummonLayer";
 import { demoStep, route } from "@/lib/commandRouter";
+import { HAND_CONTROL_DEFAULT } from "@/lib/handGestures";
+import type { HandControlState } from "@/lib/handGestures";
+import { useHandControl } from "@/lib/useHandControl";
 import type { ModuleKey } from "@/lib/modules";
 
 const IDLE_STATUS = "ORION · ONLINE";
@@ -16,13 +19,21 @@ export default function Home() {
   const [statusActive, setStatusActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [gestureMode, setGestureMode] = useState(false);
+  const handControlRef = useRef<HandControlState>({ ...HAND_CONTROL_DEFAULT });
+  const { ready: handReady, error: handError } = useHandControl(
+    handControlRef,
+    gestureMode,
+  );
 
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const demoIdx = useRef(0);
 
-  // ?demo=1 → 고정 시나리오 (DEMO_SCRIPT 무대 안정화)
+  // ?demo=1 → 고정 시나리오 · ?gesture=1 → MediaPipe 손 제어
   useEffect(() => {
-    setDemoMode(new URLSearchParams(window.location.search).get("demo") === "1");
+    const params = new URLSearchParams(window.location.search);
+    setDemoMode(params.get("demo") === "1");
+    setGestureMode(params.get("gesture") === "1");
   }, []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -80,7 +91,11 @@ export default function Home() {
 
   return (
     <main className="h-full">
-      <Core ref={coreRef} dimmed={active !== null} />
+      <Core
+        ref={coreRef}
+        dimmed={active !== null}
+        handControlRef={gestureMode ? handControlRef : undefined}
+      />
 
       {/* 빈 곳 탭 → 해제 (active일 때만 클릭 수신) */}
       {active && (
@@ -109,8 +124,24 @@ export default function Home() {
 
       {!active && (
         <div className="pointer-events-none fixed inset-x-0 bottom-[calc(6vh+60px)] z-[4] text-center text-xs text-text-tertiary">
-          예: &quot;오늘 임상 일정&quot; · &quot;연구 진행&quot; · &quot;다음 주
-          일정&quot; · &quot;노션에 정리&quot;
+          {gestureMode ? (
+            <>
+              손바닥 이동 · 회전 · 집게 · 줌 · 양손 · 크기
+              {handError && (
+                <span className="mt-1 block text-accent-warn">{handError}</span>
+              )}
+              {handReady && !handError && (
+                <span className="mt-1 block text-accent-ok opacity-70">
+                  GESTURE · ONLINE
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              예: &quot;오늘 임상 일정&quot; · &quot;연구 진행&quot; · &quot;다음 주
+              일정&quot; · &quot;노션에 정리&quot;
+            </>
+          )}
         </div>
       )}
 
