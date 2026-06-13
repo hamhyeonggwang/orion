@@ -6,6 +6,7 @@ import CommandBar from "@/components/CommandBar";
 import GestureHUD from "@/components/GestureHUD";
 import SummonLayer from "@/components/SummonLayer";
 import { demoStep, route } from "@/lib/commandRouter";
+import { sendCommand, type RagHit } from "@/lib/orionClient";
 import { HAND_CONTROL_DEFAULT } from "@/lib/handGestures";
 import type { HandControlState } from "@/lib/handGestures";
 import { useHandControl } from "@/lib/useHandControl";
@@ -16,10 +17,12 @@ const IDLE_STATUS = "ORION · ONLINE";
 export default function Home() {
   const coreRef = useRef<CoreHandle>(null);
   const [active, setActive] = useState<ModuleKey | null>(null);
+  const [hits, setHits] = useState<RagHit[]>([]);
   const [status, setStatus] = useState(IDLE_STATUS);
   const [statusActive, setStatusActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
+  const [realMode, setRealMode] = useState(false);
   const [gestureMode, setGestureMode] = useState(false);
   const [cameraStarted, setCameraStarted] = useState(false);
   const handControlRef = useRef<HandControlState>({ ...HAND_CONTROL_DEFAULT });
@@ -32,26 +35,31 @@ export default function Home() {
   const timer = useRef<ReturnType<typeof setTimeout>>();
   const demoIdx = useRef(0);
 
-  // ?demo=1 → 고정 시나리오 · ?gesture=1 → MediaPipe 손 제어
+  // ?demo=1 → 고정 시나리오 · ?real=1 → 백엔드 LLM 라우팅 · ?gesture=1 → 손 제어
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setDemoMode(params.get("demo") === "1");
+    setRealMode(params.get("real") === "1");
     setGestureMode(params.get("gesture") === "1");
   }, []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  const summon = useCallback((key: ModuleKey) => {
-    coreRef.current?.pulse();
-    setStatus(`${key} 호출 중...`);
-    setStatusActive(true);
-    setActive(key);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      setStatus(key);
-      setBusy(false);
-    }, 520);
-  }, []);
+  // summonStatus: 소환 중 문구 · restStatus: 안착 후 문구(실제 모드면 LLM/FALLBACK 태그)
+  const summon = useCallback(
+    (key: ModuleKey, summonStatus?: string, restStatus?: string) => {
+      coreRef.current?.pulse();
+      setStatus(summonStatus ?? `${key} 호출 중...`);
+      setStatusActive(true);
+      setActive(key);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        setStatus(restStatus ?? key);
+        setBusy(false);
+      }, 520);
+    },
+    [],
+  );
 
   const dismiss = useCallback(() => {
     coreRef.current?.pulse();
@@ -67,19 +75,13 @@ export default function Home() {
   }, []);
 
   const handleCommand = useCallback(
-    (text: string) => {
+    async (text: string) => {
       if (busy) return;
       setBusy(true);
       coreRef.current?.pulse();
 
-      const mod = demoMode ? demoStep(demoIdx.current++) : route(text);
-
-      if (mod === "DISMISS") {
-        dismiss();
-      } else if (mod) {
-        summon(mod);
-      } else {
-        setStatus("UNRECOGNIZED");
+      const showUnrecognized = (label = "UNRECOGNIZED") => {
+        setStatus(label);
         setStatusActive(true);
         clearTimeout(timer.current);
         timer.current = setTimeout(() => {
@@ -87,9 +89,32 @@ export default function Home() {
           setStatusActive(!!active);
           setBusy(false);
         }, 900);
+      };
+
+      // 실제 모드: 백엔드(#7)가 LLM(#8)으로 분류 · DB(#9) 기록.
+      // 데모 고정 시나리오(?demo=1)가 아닐 때만. 도달 실패 시 아래 로컬 폴백.
+      if (realMode && !demoMode) {
+        const result = await sendCommand(text);
+        if (result) {
+          const tag =
+            result.source === "llm" ? `LLM·${result.model ?? "?"}` : "FALLBACK";
+          if (result.module === "DISMISS") dismiss();
+          else if (result.module) {
+            setHits(result.module === "RESEARCH" ? (result.hits ?? []) : []);
+            summon(result.module, result.reply, `${result.module} · ${tag}`);
+          } else showUnrecognized(result.reply || "UNRECOGNIZED");
+          return;
+        }
       }
+
+      const mod = demoMode ? demoStep(demoIdx.current++) : route(text);
+      if (mod === "DISMISS") dismiss();
+      else if (mod) {
+        setHits([]);
+        summon(mod);
+      } else showUnrecognized();
     },
-    [busy, demoMode, active, summon, dismiss],
+    [busy, demoMode, realMode, active, summon, dismiss],
   );
 
   return (
@@ -113,10 +138,13 @@ export default function Home() {
         ORION
       </div>
 
-      <SummonLayer active={active} />
+      <SummonLayer active={active} hits={hits} />
 
+      {/* 고요할 땐 코어 아래, 모듈이 뜨면 카드와 겹치지 않게 입력선 바로 위로 */}
       <div
-        className={`pointer-events-none fixed inset-x-0 bottom-[calc(6vh+150px)] z-[4] text-center font-mono text-[13px] uppercase tracking-[0.5px] transition-[color,opacity] duration-300 ${
+        className={`pointer-events-none fixed inset-x-0 z-[5] text-center font-mono text-[13px] uppercase tracking-[0.5px] transition-[color,opacity] duration-300 ${
+          active ? "bottom-[calc(6vh+60px)]" : "bottom-[calc(6vh+150px)]"
+        } ${
           statusActive
             ? "text-core-from opacity-100"
             : "text-text-secondary opacity-55"

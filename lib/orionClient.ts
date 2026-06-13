@@ -1,0 +1,44 @@
+// ORiON Agent Router(#7) 클라이언트 — 실제 모드(?real=1)에서만 사용.
+// 백엔드가 LLM(#8)으로 의도를 분류하고 SQLite(#9)에 기록한 결과를 받는다.
+// 어떤 실패든 null을 돌려주면 호출부가 로컬 commandRouter로 폴백한다 (무대 안정성).
+
+import type { RouteResult } from "./commandRouter";
+
+const API = process.env.NEXT_PUBLIC_ORION_API ?? "http://localhost:8000";
+
+export interface RagHit {
+  doc_title: string;
+  section: string;
+  source: string;
+  category: string;
+  score: number;
+  content: string;
+}
+
+export interface CommandResult {
+  module: RouteResult; // ModuleKey | "DISMISS" | null
+  reply: string;
+  source: "llm" | "fallback";
+  model?: string;
+  logId: number;
+  hits?: RagHit[]; // RESEARCH일 때 vault 의미검색 결과
+}
+
+/** ?real=1일 때 명령을 백엔드로 보낸다. 실패 시 null → 호출부가 로컬 폴백. */
+export async function sendCommand(
+  text: string,
+  signal?: AbortSignal,
+): Promise<CommandResult | null> {
+  try {
+    const res = await fetch(`${API}/command`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as CommandResult;
+  } catch {
+    return null;
+  }
+}

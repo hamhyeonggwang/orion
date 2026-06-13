@@ -11,3 +11,9 @@ next-env.d.ts
 # misc
 *.tsbuildinfo
 .vercel
+
+# python / server backend
+server/.venv/
+__pycache__/
+*.pyc
+server/*.db

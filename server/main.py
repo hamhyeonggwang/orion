@@ -1,0 +1,87 @@
+"""ORiON Agent Router (#7) — FastAPI.
+
+웹앱(#10)의 명령을 받아 LLM 계층(#8)으로 의도 분류하고,
+결과를 SQLite(#9)에 기록한 뒤 모듈 키를 돌려준다.
+슬라이스 A의 단일 진입점.
+"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from typing import Optional
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+import db
+import llm
+import rag
+
+
+class CommandIn(BaseModel):
+    text: str
+    context: Optional[str] = None
+
+
+class CommandOut(BaseModel):
+    module: Optional[str]
+    reply: str
+    source: str
+    model: Optional[str] = None
+    logId: int
+    hits: list[dict] = []  # RESEARCH일 때 vault 의미검색 결과
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db.init()
+    yield
+
+
+app = FastAPI(title="ORiON Agent Router", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+    ],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"ok": True, "model": llm.OLLAMA_MODEL}
+
+
+@app.post("/command", response_model=CommandOut)
+async def command(cmd: CommandIn) -> CommandOut:
+    result = await llm.classify(cmd.text)
+
+    # RESEARCH면 OTwiki RAG로 vault 의미검색 (실패 시 빈 리스트 → 폴백)
+    hits: list[dict] = []
+    if result["module"] == "RESEARCH":
+        hits = await rag.search(cmd.text)
+
+    log_id = db.log_command(
+        text=cmd.text,
+        module=result["module"],
+        reply=result.get("reply", ""),
+        source=result["source"],
+    )
+    return CommandOut(
+        module=result["module"],
+        reply=result.get("reply", ""),
+        source=result["source"],
+        model=result.get("model"),
+        logId=log_id,
+        hits=hits,
+    )
+
+
+@app.get("/recent")
+async def recent(limit: int = 20) -> dict:
+    return {"commands": db.recent(limit)}

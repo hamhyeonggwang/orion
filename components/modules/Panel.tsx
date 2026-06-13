@@ -77,7 +77,7 @@ export function PanelShell({
       initial="initial"
       animate="animate"
       exit="exit"
-      className="module-card pointer-events-auto w-[min(520px,90vw)] px-7 pb-6 pt-[26px]"
+      className="module-card pointer-events-auto max-h-[78vh] w-[min(520px,90vw)] overflow-y-auto px-7 pb-6 pt-[26px]"
     >
       <div className="mb-1 flex items-baseline gap-[10px]">
         <span className="font-display text-[22px] font-semibold tracking-[0.5px]">
