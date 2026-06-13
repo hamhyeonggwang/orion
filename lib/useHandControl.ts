@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type MutableRefObject } from "react";
-import {
-  FilesetResolver,
-  HandLandmarker,
-} from "@mediapipe/tasks-vision";
+// 런타임 클래스는 enabled일 때만 dynamic import (기본 번들 경량화).
+// 여기서는 타입만 가져온다 — 타입 import는 번들에 포함되지 않는다.
+import type { HandLandmarker } from "@mediapipe/tasks-vision";
 import {
   HAND_CONTROL_DEFAULT,
   processHandGestures,
@@ -84,6 +83,10 @@ export function useHandControl(
         video.srcObject = stream;
         await video.play();
 
+        // 비전 모듈을 이 시점에 지연 로딩 (별도 청크)
+        const { FilesetResolver, HandLandmarker } = await import(
+          "@mediapipe/tasks-vision"
+        );
         const vision = await FilesetResolver.forVisionTasks(WASM);
         landmarker = await HandLandmarker.createFromOptions(vision, {
           baseOptions: { modelAssetPath: MODEL, delegate: "GPU" },

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Core, { type CoreHandle } from "@/components/Core";
 import CommandBar from "@/components/CommandBar";
+import GestureHUD from "@/components/GestureHUD";
 import SummonLayer from "@/components/SummonLayer";
 import { demoStep, route } from "@/lib/commandRouter";
 import { HAND_CONTROL_DEFAULT } from "@/lib/handGestures";
@@ -93,11 +94,11 @@ export default function Home() {
 
   return (
     <main className="h-full">
-      <Core
-        ref={coreRef}
-        dimmed={active !== null}
-        handControlRef={handControlEnabled ? handControlRef : undefined}
-      />
+      <Core ref={coreRef} dimmed={active !== null} handControlRef={handControlRef} />
+
+      {handControlEnabled && (
+        <GestureHUD controlRef={handControlRef} enabled={handControlEnabled} />
+      )}
 
       {/* 빈 곳 탭 → 해제 (active일 때만 클릭 수신) */}
       {active && (
