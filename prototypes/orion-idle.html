@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ORION — IDLE</title>
+<link rel="stylesheet" as="style" crossorigin
+  href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+<style>
+  :root{
+    --bg-base:#0A0A0C; --bg-elevated:#141416;
+    --glass-fill:rgba(255,255,255,.06); --glass-border:rgba(255,255,255,.10);
+    --core-from:#5E9EFF; --core-to:#A78BFA; --core-glow:rgba(94,158,255,.45);
+    --text-primary:#F5F5F7; --text-secondary:#86868B; --text-tertiary:#5A5A5E;
+    --accent-ok:#30D158; --accent-warn:#FF9F0A;
+    --ease-apple:cubic-bezier(.22,1,.36,1);
+    --ease-snap:cubic-bezier(.4,0,.2,1);
+    --font-display:"SF Pro Display","Pretendard",-apple-system,system-ui,sans-serif;
+    --font-text:"SF Pro Text","Pretendard",-apple-system,system-ui,sans-serif;
+    --font-mono:"SF Mono","JetBrains Mono",ui-monospace,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:var(--bg-base); color:var(--text-primary);
+    font-family:var(--font-text);
+    overflow:hidden; position:relative;
+    -webkit-font-smoothing:antialiased;
+  }
+  /* 깊이감용 vignette */
+  body::after{
+    content:""; position:fixed; inset:0; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 42%, transparent 30%, rgba(0,0,0,.55) 100%);
+    z-index:2;
+  }
+  #particles{position:fixed; inset:0; z-index:0; opacity:.5}
+
+  .stage{
+    position:fixed; inset:0; z-index:3;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+  }
+
+  /* ───── CORE ───── */
+  .core-wrap{
+    position:relative; width:320px; height:320px;
+    display:flex; align-items:center; justify-content:center;
+    animation:breathe 4s ease-in-out infinite;
+  }
+  @keyframes breathe{
+    0%,100%{transform:scale(1)} 50%{transform:scale(1.06)}
+  }
+  .glow{
+    position:absolute; border-radius:50%; pointer-events:none;
+    background:radial-gradient(circle at 50% 50%, var(--core-glow), transparent 70%);
+    animation:glowpulse 4s ease-in-out infinite;
+  }
+  .glow.outer{width:320px;height:320px;filter:blur(40px);opacity:.55}
+  .glow.mid{width:200px;height:200px;filter:blur(20px);opacity:.7}
+  @keyframes glowpulse{0%,100%{opacity:.45}50%{opacity:.85}}
+
+  .orbit{
+    position:absolute; border-radius:50%;
+    border:1px solid rgba(167,139,250,.18);
+  }
+  .orbit.o1{width:180px;height:180px;animation:spin 18s linear infinite}
+  .orbit.o2{width:240px;height:240px;border-color:rgba(94,158,255,.12);animation:spin 30s linear reverse infinite}
+  .orbit.o1::before{
+    content:""; position:absolute; top:-2px; left:50%; width:4px; height:4px;
+    margin-left:-2px; border-radius:50%; background:var(--core-to);
+    box-shadow:0 0 8px 2px var(--core-to);
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .sphere{
+    position:relative; width:108px; height:108px; border-radius:50%;
+    background:radial-gradient(circle at 36% 32%, #cfe2ff 0%, var(--core-from) 32%, var(--core-to) 78%);
+    box-shadow:0 0 50px 6px var(--core-glow), inset 0 0 24px rgba(255,255,255,.35);
+    transition:filter .4s var(--ease-snap), transform .4s var(--ease-snap);
+  }
+  .sphere::after{ /* 하이라이트 */
+    content:""; position:absolute; top:16%; left:22%; width:34%; height:30%;
+    border-radius:50%; background:radial-gradient(circle, rgba(255,255,255,.8), transparent 70%);
+    filter:blur(2px);
+  }
+  .core-wrap.recognizing .sphere{filter:brightness(1.6); transform:scale(1.12)}
+
+  /* ripple */
+  .ripple{
+    position:absolute; width:108px; height:108px; border-radius:50%;
+    border:1.5px solid rgba(94,158,255,.55); pointer-events:none;
+    animation:ripple .85s ease-out forwards;
+  }
+  @keyframes ripple{
+    from{transform:scale(1);opacity:.6}
+    to{transform:scale(2.6);opacity:0}
+  }
+
+  /* ───── STATUS ───── */
+  .status{
+    margin-top:40px; height:18px;
+    font-family:var(--font-mono); font-size:13px; letter-spacing:.5px;
+    color:var(--text-secondary); text-transform:uppercase;
+    transition:color .3s ease, opacity .3s ease; opacity:.55;
+  }
+  .status.active{color:var(--core-from); opacity:1}
+
+  /* ───── COMMAND BAR ───── */
+  .dock{
+    position:fixed; left:0; right:0; bottom:6vh; z-index:4;
+    display:flex; justify-content:center; padding:0 20px;
+  }
+  .bar{
+    display:flex; align-items:center; gap:10px;
+    width:min(520px,92vw); padding:14px 16px 14px 22px;
+    background:var(--glass-fill); border:1px solid var(--glass-border);
+    border-radius:999px; backdrop-filter:blur(40px) saturate(140%);
+    -webkit-backdrop-filter:blur(40px) saturate(140%);
+    box-shadow:0 12px 48px rgba(0,0,0,.5);
+    transition:width .35s var(--ease-apple), border-color .35s var(--ease-apple),
+               box-shadow .35s var(--ease-apple);
+  }
+  .bar:focus-within{
+    width:min(640px,94vw);
+    border-color:rgba(94,158,255,.4);
+    box-shadow:0 12px 48px rgba(0,0,0,.5), 0 0 0 4px rgba(94,158,255,.08);
+  }
+  .bar .dot{
+    width:8px; height:8px; border-radius:50%; flex:0 0 auto;
+    background:var(--accent-ok); box-shadow:0 0 8px var(--accent-ok);
+  }
+  .bar input{
+    flex:1; background:transparent; border:none; outline:none;
+    color:var(--text-primary); font-family:var(--font-text); font-size:15px;
+  }
+  .bar input::placeholder{color:var(--text-tertiary)}
+  .send{
+    flex:0 0 auto; width:34px; height:34px; border-radius:50%; border:none;
+    background:linear-gradient(135deg,var(--core-from),var(--core-to));
+    color:#fff; cursor:pointer; font-size:15px; display:grid; place-items:center;
+    transition:transform .2s var(--ease-apple), opacity .2s;
+  }
+  .send:hover{transform:scale(1.08)} .send:active{transform:scale(.94)}
+  .send:focus-visible,.bar input:focus-visible{outline:2px solid var(--core-from); outline-offset:2px}
+
+  /* toast */
+  .toast{
+    position:fixed; left:50%; bottom:calc(6vh + 84px); z-index:5;
+    transform:translateX(-50%) translateY(8px);
+    padding:10px 16px; border-radius:999px;
+    background:var(--bg-elevated); border:1px solid var(--glass-border);
+    font-size:13px; color:var(--text-secondary);
+    opacity:0; pointer-events:none; transition:opacity .3s, transform .3s var(--ease-apple);
+    font-family:var(--font-mono); letter-spacing:.3px;
+  }
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  /* wordmark */
+  .mark{
+    position:fixed; top:28px; left:50%; transform:translateX(-50%); z-index:4;
+    font-family:var(--font-display); font-weight:600; letter-spacing:4px;
+    font-size:14px; color:var(--text-tertiary);
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .core-wrap,.glow,.orbit,.orbit.o1,.orbit.o2{animation:none!important}
+    .ripple{display:none}
+  }
+</style>
+</head>
+<body>
+  <canvas id="particles"></canvas>
+  <div class="mark">ORION</div>
+
+  <div class="stage">
+    <div class="core-wrap" id="core">
+      <div class="glow outer"></div>
+      <div class="glow mid"></div>
+      <div class="orbit o2"></div>
+      <div class="orbit o1"></div>
+      <div class="sphere"></div>
+    </div>
+    <div class="status" id="status">ORION · ONLINE</div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <div class="dock">
+    <div class="bar">
+      <span class="dot"></span>
+      <input id="cmd" type="text" placeholder="오리온에게 말하세요"
+             autocomplete="off" aria-label="오리온 명령 입력" />
+      <button class="send" id="send" aria-label="전송">↑</button>
+    </div>
+  </div>
+
+<script>
+  const core   = document.getElementById('core');
+  const sphere = core.querySelector('.sphere');
+  const status = document.getElementById('status');
+  const input  = document.getElementById('cmd');
+  const send    = document.getElementById('send');
+  const toast   = document.getElementById('toast');
+  const reduce  = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // 명령 → 모듈 라우터 (PRD.md 매핑)
+  const ROUTES = [
+    { keys:['임상','세션','환자','오늘 일정','진료'], mod:'CLINIC' },
+    { keys:['연구','논문','sllm','진행','학습'],       mod:'RESEARCH' },
+    { keys:['스케줄','다음 주','미팅','비는','약속'],   mod:'SCHEDULE' },
+    { keys:['노션','정리','저장','문서'],               mod:'NOTE' },
+    { keys:['고마워','닫아','됐어','꺼'],               mod:'DISMISS' },
+  ];
+  function route(text){
+    const t = text.toLowerCase();
+    for(const r of ROUTES){ if(r.keys.some(k=>t.includes(k.toLowerCase()))) return r.mod; }
+    return null;
+  }
+
+  let busy=false;
+  function showToast(msg){
+    toast.textContent=msg; toast.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t=setTimeout(()=>toast.classList.remove('show'),2600);
+  }
+
+  function recognize(text){
+    if(busy) return; const mod=route(text);
+    busy=true;
+
+    // 인식 모션
+    core.classList.add('recognizing');
+    if(!reduce){
+      const r=document.createElement('div'); r.className='ripple';
+      core.appendChild(r); setTimeout(()=>r.remove(),900);
+    }
+
+    if(mod==='DISMISS'){
+      status.textContent='RETURNING TO CALM'; status.classList.add('active');
+    }else if(mod){
+      status.textContent=mod+' 호출 중...'; status.classList.add('active');
+    }else{
+      status.textContent='UNRECOGNIZED'; status.classList.add('active');
+    }
+
+    setTimeout(()=>{
+      core.classList.remove('recognizing');
+      status.classList.remove('active'); status.textContent='ORION · ONLINE';
+      busy=false;
+      if(mod && mod!=='DISMISS') showToast(mod+' 모듈 소환 → 다음 빌드 단계');
+      else if(mod==='DISMISS')   showToast('다시 고요한 상태');
+      else                        showToast('명령을 인식하지 못했어요');
+    }, 1100);
+
+    input.value='';
+  }
+
+  function submit(){ const v=input.value.trim(); if(v) recognize(v); }
+  send.addEventListener('click',submit);
+  input.addEventListener('keydown',e=>{ if(e.key==='Enter') submit(); });
+
+  /* ── 앰비언트 파티클 (은은하게) ── */
+  const cv=document.getElementById('particles'), ctx=cv.getContext('2d');
+  let W,H,parts;
+  function resize(){ W=cv.width=innerWidth; H=cv.height=innerHeight;
+    parts=Array.from({length:Math.min(60,Math.floor(W*H/26000))},()=>({
+      x:Math.random()*W, y:Math.random()*H, r:Math.random()*1.4+.3,
+      vy:Math.random()*.12+.02, a:Math.random()*.4+.1
+    }));
+  }
+  resize(); addEventListener('resize',resize);
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    for(const p of parts){
+      p.y-=p.vy; if(p.y<-2){p.y=H+2; p.x=Math.random()*W;}
+      ctx.beginPath(); ctx.arc(p.x,p.y,p.r,0,7);
+      ctx.fillStyle='rgba(150,180,255,'+p.a+')'; ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  }
+  if(!reduce) draw();
+</script>
+</body>
+</html>

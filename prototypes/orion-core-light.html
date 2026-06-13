@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ORION — Light Core</title>
+<link rel="stylesheet" as="style" crossorigin
+  href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+<style>
+  :root{
+    --bg-base:#0A0A0C; --bg-elevated:#141416;
+    --glass-fill:rgba(255,255,255,.06); --glass-border:rgba(255,255,255,.10);
+    --core-from:#5E9EFF; --core-to:#A78BFA; --core-glow:rgba(94,158,255,.38);
+    --text-primary:#F5F5F7; --text-secondary:#86868B; --text-tertiary:#5A5A5E;
+    --accent-ok:#30D158;
+    --ease-apple:cubic-bezier(.22,1,.36,1);
+    --font-display:"SF Pro Display","Pretendard",-apple-system,system-ui,sans-serif;
+    --font-text:"SF Pro Text","Pretendard",-apple-system,system-ui,sans-serif;
+    --font-mono:"SF Mono","JetBrains Mono",ui-monospace,monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{background:var(--bg-base); color:var(--text-primary); font-family:var(--font-text);
+    overflow:hidden; position:relative; -webkit-font-smoothing:antialiased}
+  body::after{content:""; position:fixed; inset:0; pointer-events:none; z-index:2;
+    background:radial-gradient(ellipse at 50% 44%, transparent 30%, rgba(0,0,0,.6) 100%)}
+  .stage{position:fixed; inset:0; z-index:3;
+    display:flex; flex-direction:column; align-items:center; justify-content:center}
+  .core-wrap{position:relative; width:min(460px,90vw); height:min(460px,90vw);
+    animation:breathe 4s ease-in-out infinite}
+  @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
+  .core-halo{position:absolute; inset:-6%; border-radius:50%; pointer-events:none;
+    background:radial-gradient(circle at 50% 50%, var(--core-glow), transparent 60%);
+    filter:blur(36px); animation:halo 4s ease-in-out infinite}
+  @keyframes halo{0%,100%{opacity:.45}50%{opacity:.8}}
+  #coreCanvas{position:absolute; inset:0; width:100%; height:100%}
+  .status{margin-top:18px; height:18px; font-family:var(--font-mono); font-size:13px;
+    letter-spacing:.5px; color:var(--text-secondary); text-transform:uppercase;
+    transition:color .3s, opacity .3s; opacity:.55}
+  .status.active{color:var(--core-from); opacity:1}
+  .dock{position:fixed; left:0; right:0; bottom:6vh; z-index:4;
+    display:flex; justify-content:center; padding:0 20px}
+  .bar{display:flex; align-items:center; gap:10px; width:min(520px,92vw);
+    padding:14px 16px 14px 22px; background:var(--glass-fill);
+    border:1px solid var(--glass-border); border-radius:999px;
+    backdrop-filter:blur(40px) saturate(140%); -webkit-backdrop-filter:blur(40px) saturate(140%);
+    box-shadow:0 12px 48px rgba(0,0,0,.5);
+    transition:width .35s var(--ease-apple), border-color .35s var(--ease-apple), box-shadow .35s var(--ease-apple)}
+  .bar:focus-within{width:min(640px,94vw); border-color:rgba(94,158,255,.4);
+    box-shadow:0 12px 48px rgba(0,0,0,.5), 0 0 0 4px rgba(94,158,255,.08)}
+  .bar .dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;
+    background:var(--accent-ok); box-shadow:0 0 8px var(--accent-ok)}
+  .bar input{flex:1; background:transparent; border:none; outline:none;
+    color:var(--text-primary); font-family:var(--font-text); font-size:15px}
+  .bar input::placeholder{color:var(--text-tertiary)}
+  .send{flex:0 0 auto; width:34px; height:34px; border-radius:50%; border:none;
+    background:linear-gradient(135deg,var(--core-from),var(--core-to)); color:#fff;
+    cursor:pointer; font-size:15px; display:grid; place-items:center;
+    transition:transform .2s var(--ease-apple)}
+  .send:hover{transform:scale(1.08)} .send:active{transform:scale(.94)}
+  .send:focus-visible,.bar input:focus-visible{outline:2px solid var(--core-from); outline-offset:2px}
+  .toast{position:fixed; left:50%; bottom:calc(6vh + 84px); z-index:5;
+    transform:translateX(-50%) translateY(8px); padding:10px 16px; border-radius:999px;
+    background:var(--bg-elevated); border:1px solid var(--glass-border);
+    font-size:13px; color:var(--text-secondary); opacity:0; pointer-events:none;
+    transition:opacity .3s, transform .3s var(--ease-apple);
+    font-family:var(--font-mono); letter-spacing:.3px}
+  .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
+  .mark{position:fixed; top:28px; left:50%; transform:translateX(-50%); z-index:4;
+    font-family:var(--font-display); font-weight:600; letter-spacing:4px;
+    font-size:14px; color:var(--text-tertiary)}
+  @media (prefers-reduced-motion: reduce){.core-wrap,.core-halo{animation:none!important}}
+</style>
+</head>
+<body>
+  <div class="mark">ORION</div>
+  <div class="stage">
+    <div class="core-wrap" id="coreWrap">
+      <div class="core-halo"></div>
+      <canvas id="coreCanvas"></canvas>
+    </div>
+    <div class="status" id="status">ORION · ONLINE</div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div class="dock">
+    <div class="bar">
+      <span class="dot"></span>
+      <input id="cmd" type="text" placeholder="오리온에게 말하세요"
+             autocomplete="off" aria-label="오리온 명령 입력" />
+      <button class="send" id="send" aria-label="전송">↑</button>
+    </div>
+  </div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wrap = document.getElementById('coreWrap');
+const canvas = document.getElementById('coreCanvas');
+
+const renderer = new THREE.WebGLRenderer({canvas, alpha:true, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(45,1,0.1,100);
+camera.position.z = 5;
+const group = new THREE.Group(); scene.add(group);
+
+const COL_FROM = new THREE.Color('#5E9EFF');
+const COL_TO   = new THREE.Color('#A78BFA');
+const N = 90, R = 1.7;
+
+const nodes = [];
+const golden = Math.PI*(3-Math.sqrt(5));
+for(let i=0;i<N;i++){
+  const y = 1-(i/(N-1))*2;
+  const rad = Math.sqrt(1-y*y);
+  const th = i*golden;
+  const v = new THREE.Vector3(Math.cos(th)*rad, y, Math.sin(th)*rad).multiplyScalar(R);
+  v.x+=(Math.random()-.5)*.12; v.y+=(Math.random()-.5)*.12; v.z+=(Math.random()-.5)*.12;
+  nodes.push(v);
+}
+
+// 또렷한 빛점 텍스처 (노드용)
+function dotTex(){
+  const c=document.createElement('canvas'); c.width=c.height=64; const g=c.getContext('2d');
+  const grd=g.createRadialGradient(32,32,0,32,32,32);
+  grd.addColorStop(0,'rgba(255,255,255,1)');
+  grd.addColorStop(.3,'rgba(220,232,255,.85)');
+  grd.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=grd; g.fillRect(0,0,64,64);
+  return new THREE.CanvasTexture(c);
+}
+// 부드럽게 번지는 빛 텍스처 (코어용) — 중심도 빠르게 falloff → 단단한 디스크 없음
+function softTex(){
+  const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  const grd=g.createRadialGradient(64,64,0,64,64,64);
+  grd.addColorStop(0,'rgba(255,255,255,0.9)');
+  grd.addColorStop(.12,'rgba(230,240,255,0.5)');
+  grd.addColorStop(.35,'rgba(160,195,255,0.16)');
+  grd.addColorStop(.7,'rgba(120,150,255,0.04)');
+  grd.addColorStop(1,'rgba(255,255,255,0)');
+  g.fillStyle=grd; g.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+const TEX_DOT = dotTex();
+const TEX_SOFT = softTex();
+
+// 노드
+const pGeo = new THREE.BufferGeometry();
+const pos=new Float32Array(N*3), col=new Float32Array(N*3);
+const baseCol=[];
+for(let i=0;i<N;i++){
+  pos[i*3]=nodes[i].x; pos[i*3+1]=nodes[i].y; pos[i*3+2]=nodes[i].z;
+  const c=COL_FROM.clone().lerp(COL_TO, Math.random()); baseCol.push(c);
+  col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+}
+pGeo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+pGeo.setAttribute('color', new THREE.BufferAttribute(col,3));
+const pMat = new THREE.PointsMaterial({size:0.14, map:TEX_DOT, vertexColors:true,
+  transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, sizeAttenuation:true});
+const points = new THREE.Points(pGeo,pMat); group.add(points);
+
+// 엣지
+const segs=[], segCol=[]; const THRESH=1.05;
+for(let i=0;i<N;i++){
+  let linked=0;
+  for(let j=i+1;j<N&&linked<3;j++){
+    if(nodes[i].distanceTo(nodes[j])<THRESH){
+      segs.push(nodes[i].x,nodes[i].y,nodes[i].z, nodes[j].x,nodes[j].y,nodes[j].z);
+      const ci=baseCol[i], cj=baseCol[j];
+      segCol.push(ci.r,ci.g,ci.b, cj.r,cj.g,cj.b); linked++;
+    }
+  }
+}
+const lGeo=new THREE.BufferGeometry();
+lGeo.setAttribute('position', new THREE.Float32BufferAttribute(segs,3));
+lGeo.setAttribute('color', new THREE.Float32BufferAttribute(segCol,3));
+const lMat=new THREE.LineBasicMaterial({vertexColors:true, transparent:true,
+  opacity:0.20, blending:THREE.AdditiveBlending, depthWrite:false});
+const lines=new THREE.LineSegments(lGeo,lMat); group.add(lines);
+
+// ── 중심 빛: 단단한 공 대신, 안쪽으로 모이는 여러 겹의 부드러운 광원 ──
+// 카메라를 항상 바라보는 sprite라 입체감 없이 "빛"으로 읽힌다. 미세 flicker로 살아있게.
+const coreLayers=[];
+function addCore(scale,opacity,hex){
+  const m=new THREE.SpriteMaterial({map:TEX_SOFT, color:new THREE.Color(hex),
+    transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, opacity});
+  const s=new THREE.Sprite(m); s.scale.setScalar(scale);
+  s.userData={base:scale, op:opacity, ph:Math.random()*6.28, sp:1.2+Math.random()*1.4};
+  scene.add(s); coreLayers.push(s); // group이 아닌 scene에 둬서 회전 영향 X (빛은 정지)
+}
+addCore(4.6, 0.16, 0x3f78ff);  // 넓고 옅은 푸른 번짐
+addCore(2.8, 0.22, 0x6f9dff);
+addCore(1.7, 0.34, 0xa9c6ff);
+addCore(0.95,0.55, 0xe6f0ff);  // 작고 밝은 심지 (그래도 soft falloff라 점이 아님)
+
+function resize(){const s=wrap.clientWidth; renderer.setSize(s,s,false);
+  camera.aspect=1; camera.updateProjectionMatrix();}
+resize(); addEventListener('resize',resize);
+
+let tx=0,ty=0,mx=0,my=0;
+addEventListener('pointermove',e=>{tx=(e.clientX/innerWidth-.5)*.5; ty=(e.clientY/innerHeight-.5)*.5;});
+
+let boost=0; function recognizeFX(){boost=1;}
+let t=0;
+function animate(){
+  requestAnimationFrame(animate); t+=0.016;
+  if(!reduce){
+    group.rotation.y += 0.0016 + boost*0.02;
+    group.rotation.x = Math.sin(t*0.15)*0.12;
+    mx+=(tx-mx)*.04; my+=(ty-my)*.04;
+    group.rotation.y += mx*.02; group.rotation.x += my*.04;
+  }
+  boost*=0.94;
+  pMat.size = 0.14 + boost*0.09;
+  lMat.opacity = 0.20 + boost*0.5;
+  // 코어 빛 flicker — 촛불/별처럼 미세하게 호흡·흔들림
+  coreLayers.forEach((s,i)=>{
+    const u=s.userData;
+    const fl = reduce?0:(Math.sin(t*u.sp+u.ph)*0.05 + Math.sin(t*0.5)*0.03);
+    s.scale.setScalar(u.base*(1+fl) + boost*(1.6-i*0.3));
+    s.material.opacity = u.op*(1+fl*0.6) + boost*0.12;
+  });
+  renderer.render(scene,camera);
+}
+animate();
+
+const status=document.getElementById('status');
+const input=document.getElementById('cmd');
+const send=document.getElementById('send');
+const toast=document.getElementById('toast');
+const ROUTES=[
+  {keys:['임상','세션','환자','오늘 일정','진료'], mod:'CLINIC'},
+  {keys:['연구','논문','sllm','진행','학습'], mod:'RESEARCH'},
+  {keys:['스케줄','다음 주','미팅','비는','약속'], mod:'SCHEDULE'},
+  {keys:['노션','정리','저장','문서'], mod:'NOTE'},
+  {keys:['고마워','닫아','됐어','꺼'], mod:'DISMISS'},
+];
+function route(text){const t=text.toLowerCase();
+  for(const r of ROUTES){if(r.keys.some(k=>t.includes(k.toLowerCase())))return r.mod;}return null;}
+let busy=false;
+function showToast(m){toast.textContent=m; toast.classList.add('show');
+  clearTimeout(showToast._t); showToast._t=setTimeout(()=>toast.classList.remove('show'),2600);}
+function recognize(text){
+  if(busy)return; busy=true; const mod=route(text); recognizeFX();
+  if(mod==='DISMISS')status.textContent='RETURNING TO CALM';
+  else if(mod)status.textContent=mod+' 호출 중...';
+  else status.textContent='UNRECOGNIZED';
+  status.classList.add('active');
+  setTimeout(()=>{
+    status.classList.remove('active'); status.textContent='ORION · ONLINE'; busy=false;
+    if(mod&&mod!=='DISMISS')showToast(mod+' 모듈 소환 → 다음 빌드 단계');
+    else if(mod==='DISMISS')showToast('다시 고요한 상태');
+    else showToast('명령을 인식하지 못했어요');
+  },1100);
+  input.value='';
+}
+function submit(){const v=input.value.trim(); if(v)recognize(v);}
+send.addEventListener('click',submit);
+input.addEventListener('keydown',e=>{if(e.key==='Enter')submit();});
+</script>
+</body>
+</html>

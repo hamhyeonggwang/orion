@@ -1,0 +1,105 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ORION 디자인 토큰 — docs/DESIGN_SYSTEM.md 단일 출처 */
+:root {
+  /* 배경 — near-black, 살짝 따뜻하게 */
+  --bg-base: #0a0a0c;
+  --bg-elevated: #141416;
+
+  /* 글래스 (애플 frosted) */
+  --glass-fill: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-blur: 40px;
+
+  /* 코어 그라데이션 */
+  --core-from: #5e9eff;
+  --core-to: #a78bfa;
+  --core-glow: rgba(94, 158, 255, 0.45);
+
+  /* 텍스트 */
+  --text-primary: #f5f5f7;
+  --text-secondary: #86868b;
+  --text-tertiary: #5a5a5e;
+
+  /* 상태 액센트 (절제해서 사용) */
+  --accent-ok: #30d158;
+  --accent-warn: #ff9f0a;
+
+  /* 타이포 */
+  --font-display: "SF Pro Display", "Pretendard", -apple-system, system-ui, sans-serif;
+  --font-text: "SF Pro Text", "Pretendard", -apple-system, system-ui, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", ui-monospace, monospace;
+
+  /* 여백 · 라운드 */
+  --radius-module: 24px;
+  --radius-card: 18px;
+  --radius-pill: 999px;
+
+  /* 이징 */
+  --ease-apple: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snap: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-text);
+  overflow: hidden;
+  position: relative;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 깊이감용 vignette */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    ellipse at 50% 44%,
+    transparent 36%,
+    rgba(0, 0, 0, 0.55) 100%
+  );
+}
+
+/* 글래스 카드 (모듈) 기본 — DESIGN_SYSTEM.md §5 */
+.module-card {
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  border-radius: var(--radius-module);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
+  color: var(--text-primary);
+}
+
+/* 키보드 포커스 가시성 — quality floor */
+:focus-visible {
+  outline: 2px solid var(--core-from);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
