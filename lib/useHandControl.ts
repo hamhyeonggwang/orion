@@ -16,26 +16,34 @@ const WASM =
 const MODEL =
   "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
 
+export type HandControlPhase = "idle" | "requesting" | "ready" | "error";
+
 /**
  * MediaPipe HandLandmarker → handControlRef 갱신.
  * enabled=false면 카메라/모델을 올리지 않는다.
+ * (브라우저 정책상 getUserMedia는 사용자 클릭 후 enabled=true 권장)
  */
 export function useHandControl(
   handControlRef: MutableRefObject<HandControlState>,
   enabled: boolean,
-): { ready: boolean; error: string | null } {
+): { ready: boolean; error: string | null; phase: HandControlPhase } {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [phase, setPhase] = useState<HandControlPhase>("idle");
   const prevPalmRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!enabled) {
       setReady(false);
       setError(null);
+      setPhase("idle");
       return;
     }
 
     handControlRef.current = { ...HAND_CONTROL_DEFAULT };
+    setPhase("requesting");
+    setError(null);
+    setReady(false);
 
     let cancelled = false;
     let raf = 0;
@@ -86,11 +94,13 @@ export function useHandControl(
         if (cancelled) return;
         setReady(true);
         setError(null);
+        setPhase("ready");
         raf = requestAnimationFrame(tick);
       } catch (e) {
         setError(
           e instanceof Error ? e.message : "카메라 또는 손 인식 초기화 실패",
         );
+        setPhase("error");
       }
     })();
 
@@ -98,6 +108,7 @@ export function useHandControl(
       cancelled = true;
       cancelAnimationFrame(raf);
       setReady(false);
+      setPhase("idle");
       stream?.getTracks().forEach((t) => t.stop());
       video.remove();
       landmarker?.close();
@@ -106,5 +117,5 @@ export function useHandControl(
     };
   }, [enabled, handControlRef]);
 
-  return { ready, error };
+  return { ready, error, phase };
 }

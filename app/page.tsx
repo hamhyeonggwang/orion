@@ -20,10 +20,12 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [demoMode, setDemoMode] = useState(false);
   const [gestureMode, setGestureMode] = useState(false);
+  const [cameraStarted, setCameraStarted] = useState(false);
   const handControlRef = useRef<HandControlState>({ ...HAND_CONTROL_DEFAULT });
-  const { ready: handReady, error: handError } = useHandControl(
+  const handControlEnabled = gestureMode && cameraStarted;
+  const { ready: handReady, error: handError, phase: handPhase } = useHandControl(
     handControlRef,
-    gestureMode,
+    handControlEnabled,
   );
 
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -94,7 +96,7 @@ export default function Home() {
       <Core
         ref={coreRef}
         dimmed={active !== null}
-        handControlRef={gestureMode ? handControlRef : undefined}
+        handControlRef={handControlEnabled ? handControlRef : undefined}
       />
 
       {/* 빈 곳 탭 → 해제 (active일 때만 클릭 수신) */}
@@ -127,14 +129,25 @@ export default function Home() {
           {gestureMode ? (
             <>
               손바닥 이동 · 회전 · 집게 · 줌 · 양손 · 크기
-              {handError && (
+              {!cameraStarted ? (
+                <button
+                  type="button"
+                  onClick={() => setCameraStarted(true)}
+                  className="module-card pointer-events-auto mx-auto mt-3 block rounded-pill px-5 py-2 text-sm text-text-primary transition-[border-color,box-shadow] duration-300 ease-apple hover:border-[rgba(94,158,255,.4)]"
+                >
+                  손 제어 시작 · 카메라 허용
+                </button>
+              ) : handPhase === "requesting" ? (
+                <span className="mt-1 block text-text-secondary">
+                  카메라 요청 중...
+                </span>
+              ) : handError ? (
                 <span className="mt-1 block text-accent-warn">{handError}</span>
-              )}
-              {handReady && !handError && (
+              ) : handReady ? (
                 <span className="mt-1 block text-accent-ok opacity-70">
                   GESTURE · ONLINE
                 </span>
-              )}
+              ) : null}
             </>
           ) : (
             <>
