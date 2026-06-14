@@ -7,7 +7,9 @@ RAG 서버가 꺼져 있거나 실패하면 빈 리스트를 돌려준다
 
 from __future__ import annotations
 
+import json
 import os
+from typing import AsyncIterator
 
 import httpx
 
@@ -73,6 +75,27 @@ async def answer(query: str, model: str | None = None, top_k: int = 3) -> dict:
             }
     except Exception:  # noqa: BLE001 — 실패는 빈 답변으로 흡수
         return {"answer": "", "hits": [], "model": resolved}
+
+
+def stream_answer(query: str, model: str | None = None) -> AsyncIterator[bytes]:
+    """RAG /api/chat(SSE)을 프록시 스트리밍한다. 첫 이벤트로 사용 모델을 알린다."""
+    resolved = resolve_model(model, query)
+
+    async def gen() -> AsyncIterator[bytes]:
+        yield f"data: {json.dumps({'model': resolved})}\n\n".encode()
+        try:
+            async with httpx.AsyncClient(timeout=ANSWER_TIMEOUT) as client:
+                async with client.stream(
+                    "POST",
+                    f"{RAG_URL}/api/chat",
+                    json={"query": query, "model": resolved, "top_k": 3},
+                ) as r:
+                    async for chunk in r.aiter_bytes():
+                        yield chunk
+        except Exception:  # noqa: BLE001 — 실패는 done으로 마감
+            yield b'data: {"done": true, "sources": []}\n\n'
+
+    return gen()
 
 
 async def create_note(title: str, content: str) -> dict:

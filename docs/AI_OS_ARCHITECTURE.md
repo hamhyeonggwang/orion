@@ -164,7 +164,7 @@ ORION 웹앱 → ORION 백엔드(:8000) ─[RESEARCH]─▶ OTwiki RAG(:8001) PO
 | `OTwiki/rag/server.py` | `POST /api/search`(검색) · `POST /api/answer`(검색+생성) 추가 |
 | `OTwiki/rag/generator.py` | provider 분기: `claude-*`→Anthropic 스트리밍, 그 외→Ollama(`num_predict`) |
 | `server/rag.py` | RAG 클라이언트 `search()`·`answer(model)` · `ANSWER_MODELS`·`resolve_model()`(AUTO) |
-| `server/main.py` | `rag.search()`→`hits` · `POST /answer`(model) · `GET /models` |
+| `server/main.py` | `rag.search()`→`hits` · `POST /answer`·`/answer/stream`(SSE) · `POST /note` · `GET /models` |
 | `lib/orionClient.ts` | `RagHit`·`AnswerResult`·`ModelInfo` · `requestAnswer(model)`·`listModels()` |
 | `components/ModelSelector.tsx` | 우측 상단 모델 칩 셀렉터 (AUTO/Opus/Sonnet/Haiku/Local) |
 | `components/modules/ResearchModule.tsx` | 답변/로딩 + 사용 모델(`⟢`) + 검색결과(출처) |

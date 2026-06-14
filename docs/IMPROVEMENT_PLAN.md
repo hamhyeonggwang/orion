@@ -19,12 +19,14 @@
 - [x] 검증: 노트 저장(`indexed:1`) → 고유어 검색 → 0.72로 최상위 hit
 - 참고: 80자 미만(`MIN_CHUNK_CHARS`) 짧은 메모는 인덱싱 제외됨. 실제 답변 저장은 충분히 길어 문제없음.
 
-## B. 답변 스트리밍 — "실시간으로 써내려가는" 감성
+## B. 답변 스트리밍 — "실시간으로 써내려가는" 감성  ✅ 완료(2026-06-15)
 **왜:** 현재 `/answer`는 비스트리밍이라 15초간 "생성 중…"만 보인다. SSE로 토큰을 흘리면 체감 속도↑.
 
-- [ ] ORION `/answer/stream` (RAG `/api/chat` SSE를 프록시) 또는 RAG SSE 직결
-- [ ] 프론트: fetch ReadableStream으로 토큰 누적 → 카드에 점진 표시
-- [ ] 폴백: 스트리밍 실패 시 기존 비스트리밍 `/answer`
+- [x] ORION `POST /answer/stream` → RAG `/api/chat`(SSE) 프록시, 첫 이벤트로 사용 모델 전달
+- [x] 프론트 `streamAnswer()`: fetch ReadableStream으로 토큰 누적 → 카드에 점진 표시
+- [x] 폴백: 스트리밍 실패 시 비스트리밍 `requestAnswer()`로 자동 전환
+- [x] 부수 수정: `retriever.py` metadata None 크래시 방어(`**(meta or {})`)
+- [x] 검증: 토큰이 흐르며 답변 차오름 + 모델 라벨 표시 (Claude·로컬 양쪽 SSE 확인)
 
 ## C. 실제 MCP 연동 — 목 데이터 → 진짜 비서
 **왜:** SCHEDULE/CLINIC이 지금은 목 데이터. 실제 캘린더·메일과 연결하면 명령이 진짜로 동작.
@@ -51,3 +53,4 @@
 ## 진행 로그
 - 2026-06-14: 계획 수립. A 착수.
 - 2026-06-15: A 완료(기억 루프 — 저장 직후 증분 인덱싱). B 착수.
+- 2026-06-15: B 완료(답변 스트리밍 — SSE 프록시 + 폴백, retriever None 방어). 다음 C(실제 MCP).

@@ -42,6 +42,48 @@ export interface NoteResult {
   filename: string;
 }
 
+/** RESEARCH 후속(스트리밍) — 토큰이 도착할 때마다 onToken, 첫 이벤트로 onModel.
+ *  성공 시 true. 실패 시 false → 호출부가 비스트리밍 requestAnswer로 폴백. */
+export async function streamAnswer(
+  text: string,
+  model: string | undefined,
+  onToken: (t: string) => void,
+  onModel: (m: string) => void,
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${API}/answer/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, model }),
+    });
+    if (!res.ok || !res.body) return false;
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx: number;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, idx).replace(/^data: /, "").trim();
+        buf = buf.slice(idx + 2);
+        if (!line) continue;
+        try {
+          const d = JSON.parse(line);
+          if (d.model) onModel(d.model);
+          if (d.token) onToken(d.token);
+        } catch {
+          /* 부분 라인은 무시 */
+        }
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** NOTE 후속 — vault에 노트 저장. 실패 시 null. */
 export async function saveNote(
   title: string,

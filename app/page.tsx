@@ -10,6 +10,7 @@ import { demoStep, route } from "@/lib/commandRouter";
 import {
   sendCommand,
   requestAnswer,
+  streamAnswer,
   listModels,
   saveNote,
   type RagHit,
@@ -152,15 +153,33 @@ export default function Home() {
             setNoteState(isNote ? "saving" : undefined);
             setNotePath("");
             summon(result.module, result.reply, `${result.module} · ${tag}`);
-            // 검색 카드는 즉시 뜨고, 답변은 느리니 후속 호출로 채운다
+            // 검색 카드는 즉시 뜨고, 답변은 스트리밍으로 토큰을 흘린다
             if (isResearch) {
-              requestAnswer(text, selectedModel).then((a) => {
-                setAnswer(a?.answer ?? "");
-                setUsedModel(a?.model ?? "");
+              let acc = "";
+              streamAnswer(
+                text,
+                selectedModel,
+                (tok) => {
+                  acc += tok;
+                  setAnswer(acc);
+                  setAnswerLoading(false);
+                },
+                (m) => setUsedModel(m),
+              ).then((ok) => {
                 setAnswerLoading(false);
-                if (a?.answer) {
+                if (ok && acc) {
                   lastQuery.current = text;
-                  lastAnswer.current = a.answer;
+                  lastAnswer.current = acc;
+                } else if (!ok) {
+                  // 스트리밍 실패 → 비스트리밍 폴백
+                  requestAnswer(text, selectedModel).then((a) => {
+                    setAnswer(a?.answer ?? "");
+                    setUsedModel(a?.model ?? "");
+                    if (a?.answer) {
+                      lastQuery.current = text;
+                      lastAnswer.current = a.answer;
+                    }
+                  });
                 }
               });
             }

@@ -12,6 +12,7 @@ from typing import Optional
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 import db
@@ -95,8 +96,18 @@ async def models() -> dict:
 
 @app.post("/answer")
 async def answer(req: AnswerIn) -> dict:
-    """RESEARCH 후속 — vault 근거 LLM 답변 + 출처 hits + 사용 모델."""
+    """RESEARCH 후속(비스트리밍) — vault 근거 LLM 답변 + 출처 hits + 사용 모델."""
     return await rag.answer(req.text, model=req.model)
+
+
+@app.post("/answer/stream")
+async def answer_stream(req: AnswerIn) -> StreamingResponse:
+    """RESEARCH 후속(스트리밍) — 토큰을 SSE로 흘린다. 첫 이벤트는 사용 모델."""
+    return StreamingResponse(
+        rag.stream_answer(req.text, model=req.model),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 class NoteIn(BaseModel):
