@@ -5,8 +5,15 @@ import Core, { type CoreHandle } from "@/components/Core";
 import CommandBar from "@/components/CommandBar";
 import GestureHUD from "@/components/GestureHUD";
 import SummonLayer from "@/components/SummonLayer";
+import ModelSelector from "@/components/ModelSelector";
 import { demoStep, route } from "@/lib/commandRouter";
-import { sendCommand, requestAnswer, type RagHit } from "@/lib/orionClient";
+import {
+  sendCommand,
+  requestAnswer,
+  listModels,
+  type RagHit,
+  type ModelInfo,
+} from "@/lib/orionClient";
 import { HAND_CONTROL_DEFAULT } from "@/lib/handGestures";
 import type { HandControlState } from "@/lib/handGestures";
 import { useHandControl } from "@/lib/useHandControl";
@@ -20,6 +27,9 @@ export default function Home() {
   const [hits, setHits] = useState<RagHit[]>([]);
   const [answer, setAnswer] = useState("");
   const [answerLoading, setAnswerLoading] = useState(false);
+  const [models, setModels] = useState<ModelInfo[]>([]);
+  const [selectedModel, setSelectedModel] = useState("auto");
+  const [usedModel, setUsedModel] = useState("");
   const [status, setStatus] = useState(IDLE_STATUS);
   const [statusActive, setStatusActive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -47,6 +57,23 @@ export default function Home() {
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
+  // 실제 모드면 답변 모델 목록 + 저장된 선택 복원
+  useEffect(() => {
+    if (!realMode) return;
+    listModels().then(setModels);
+    const saved = localStorage.getItem("orion.model");
+    if (saved) setSelectedModel(saved);
+  }, [realMode]);
+
+  const handleSelectModel = useCallback((id: string) => {
+    setSelectedModel(id);
+    try {
+      localStorage.setItem("orion.model", id);
+    } catch {
+      /* localStorage 불가 시 메모리만 */
+    }
+  }, []);
+
   // summonStatus: 소환 중 문구 · restStatus: 안착 후 문구(실제 모드면 LLM/FALLBACK 태그)
   const summon = useCallback(
     (key: ModuleKey, summonStatus?: string, restStatus?: string) => {
@@ -68,6 +95,7 @@ export default function Home() {
     setActive(null);
     setHits([]);
     setAnswer("");
+    setUsedModel("");
     setAnswerLoading(false);
     setStatus("RETURNING TO CALM");
     setStatusActive(true);
@@ -108,12 +136,14 @@ export default function Home() {
             const isResearch = result.module === "RESEARCH";
             setHits(isResearch ? (result.hits ?? []) : []);
             setAnswer("");
+            setUsedModel("");
             setAnswerLoading(isResearch);
             summon(result.module, result.reply, `${result.module} · ${tag}`);
             // 검색 카드는 즉시 뜨고, 답변은 느리니 후속 호출로 채운다
             if (isResearch) {
-              requestAnswer(text).then((a) => {
+              requestAnswer(text, selectedModel).then((a) => {
                 setAnswer(a?.answer ?? "");
+                setUsedModel(a?.model ?? "");
                 setAnswerLoading(false);
               });
             }
@@ -127,11 +157,12 @@ export default function Home() {
       else if (mod) {
         setHits([]);
         setAnswer("");
+        setUsedModel("");
         setAnswerLoading(false);
         summon(mod);
       } else showUnrecognized();
     },
-    [busy, demoMode, realMode, active, summon, dismiss],
+    [busy, demoMode, realMode, active, selectedModel, summon, dismiss],
   );
 
   return (
@@ -155,11 +186,20 @@ export default function Home() {
         ORION
       </div>
 
+      {realMode && (
+        <ModelSelector
+          models={models}
+          selected={selectedModel}
+          onSelect={handleSelectModel}
+        />
+      )}
+
       <SummonLayer
         active={active}
         hits={hits}
         answer={answer}
         answerLoading={answerLoading}
+        modelLabel={models.find((m) => m.id === usedModel)?.label ?? usedModel}
       />
 
       {/* 고요할 땐 코어 아래, 모듈이 뜨면 카드와 겹치지 않게 입력선 바로 위로 */}

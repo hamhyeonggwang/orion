@@ -24,7 +24,7 @@
 | 5 | 장기 기억 (Memory) | Obsidian Vault | 미구축 (#1과 동일 vault) |
 | 6 | MCP 허브 | Filesystem / Obsidian / GitHub / Google Workspace | **OTwiki RAG에 HTTP 검색 연동 (슬라이스 B) · 정식 MCP는 추후** |
 | 7 | ORiON Agent Router | FastAPI | **구현·검증 완료 (슬라이스 A)** |
-| 8 | LLM 계층 | Hermes + Claude + GPT | **hermes3 분류 가동 (슬라이스 A)** · Claude/GPT 추후 |
+| 8 | LLM 계층 | Hermes + Claude + GPT | **hermes3 분류 + Claude 답변(AUTO/수동 모델 선택)** · GPT 추후 |
 | 9 | 데이터베이스 | SQLite 또는 PostgreSQL | **SQLite 명령 로그 구현·검증** |
 | 10 | 사용자 인터페이스 | ORiON Web App | **구현·배포 완료** (Next.js) |
 
@@ -162,13 +162,14 @@ ORION 웹앱 → ORION 백엔드(:8000) ─[RESEARCH]─▶ OTwiki RAG(:8001) PO
 | 파일 | 책임 |
 |------|------|
 | `OTwiki/rag/server.py` | `POST /api/search`(검색) · `POST /api/answer`(검색+생성) 추가 |
-| `OTwiki/rag/generator.py` | 답변 길이 제한 `num_predict` 추가 (속도) |
-| `server/rag.py` | RAG 클라이언트 `search()`·`answer()` (`ORION_RAG_URL`·`ORION_RAG_MODEL`) |
-| `server/main.py` | RESEARCH면 `rag.search()`→`hits` · `POST /answer`→`rag.answer()` |
-| `lib/orionClient.ts` | `RagHit`·`AnswerResult` 타입 · `sendCommand()`·`requestAnswer()` |
-| `components/modules/ResearchModule.tsx` | 답변/로딩 + 검색결과(출처), 없으면 목 지표 |
-| `components/SummonLayer.tsx` | `hits`·`answer`·`answerLoading`를 RESEARCH로 전달 |
-| `app/page.tsx` | 검색 즉시 소환 + 답변 후속 호출 + 로딩 상태 |
+| `OTwiki/rag/generator.py` | provider 분기: `claude-*`→Anthropic 스트리밍, 그 외→Ollama(`num_predict`) |
+| `server/rag.py` | RAG 클라이언트 `search()`·`answer(model)` · `ANSWER_MODELS`·`resolve_model()`(AUTO) |
+| `server/main.py` | `rag.search()`→`hits` · `POST /answer`(model) · `GET /models` |
+| `lib/orionClient.ts` | `RagHit`·`AnswerResult`·`ModelInfo` · `requestAnswer(model)`·`listModels()` |
+| `components/ModelSelector.tsx` | 우측 상단 모델 칩 셀렉터 (AUTO/Opus/Sonnet/Haiku/Local) |
+| `components/modules/ResearchModule.tsx` | 답변/로딩 + 사용 모델(`⟢`) + 검색결과(출처) |
+| `components/SummonLayer.tsx` | `hits`·`answer`·`answerLoading`·`modelLabel`를 RESEARCH로 전달 |
+| `app/page.tsx` | 검색 즉시 소환 + 답변 후속 호출 + 모델 선택 상태(localStorage) |
 
 ### 실행 방법 (검증됨)
 ```bash
@@ -190,8 +191,9 @@ npm run dev   # http://localhost:3000/?real=1
 - [x] 슬라이스 A 실행·검증 (uvicorn → `/command` 6/6 분류 정확 → 웹앱 `?real=1` 왕복·해제, 상태줄 `LLM·hermes3` 노출 확인 · 2026-06-14)
 - [x] `hermes3` vs `qwen3:8b` → **hermes3 채택** (tool-use/JSON 분류 안정성, qwen3 thinking 누수 회피 · 2026-06-14)
 - [x] RAG **답변 생성**(generator 연동, 검색/답변 2단) 완료 · 2026-06-14
-- [ ] **답변 모델 교체** — 로컬 qwen2.5:7b가 ~60s로 느림. 빠른 로컬 모델 또는 Claude로
-      (`ORION_RAG_MODEL`). 필요시 스트리밍(`/api/chat` SSE 프록시)으로 체감 단축.
+- [x] **Claude API 답변 + 모델 선택** 완료 · 2026-06-14 — generator provider 분기(claude→Anthropic,
+      그 외→Ollama), `/models`·`/answer`로 AUTO(질문 복잡도 자동) / 수동(Opus·Sonnet·Haiku·Local) 선택,
+      우측 상단 셀렉터 + localStorage 저장 + 카드에 사용 모델 표시. `ANTHROPIC_API_KEY` 필요(~/.zshrc).
 - [ ] vault **쓰기**(NOTE→노트 생성) — 슬라이스 B 다음
 - [ ] 두 백엔드(ORION :8000 / RAG :8001) 동시 기동 묶기 (스크립트 또는 compose)
 - [ ] Claude/GPT 키 확보 시 #8 모델 라우팅 정책 (로컬 우선 vs 난이도 기반)

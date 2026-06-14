@@ -13,6 +13,7 @@ function renderModule(
   hits: RagHit[],
   answer: string,
   answerLoading: boolean,
+  modelLabel: string,
 ) {
   switch (active) {
     case "CLINIC":
@@ -24,6 +25,7 @@ function renderModule(
           hits={hits}
           answer={answer}
           answerLoading={answerLoading}
+          modelLabel={modelLabel}
         />
       );
     case "SCHEDULE":
@@ -43,16 +45,18 @@ export default function SummonLayer({
   hits = [],
   answer = "",
   answerLoading = false,
+  modelLabel = "",
 }: {
   active: ModuleKey | null;
   hits?: RagHit[];
   answer?: string;
   answerLoading?: boolean;
+  modelLabel?: string;
 }) {
   return (
     <div className="pointer-events-none fixed inset-0 z-[3] flex items-center justify-center pb-[16vh]">
       <AnimatePresence mode="wait">
-        {active && renderModule(active, hits, answer, answerLoading)}
+        {active && renderModule(active, hits, answer, answerLoading, modelLabel)}
       </AnimatePresence>
     </div>
   );

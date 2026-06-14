@@ -31,10 +31,12 @@ export default function ResearchModule({
   hits = [],
   answer = "",
   answerLoading = false,
+  modelLabel = "",
 }: {
   hits?: RagHit[];
   answer?: string;
   answerLoading?: boolean;
+  modelLabel?: string;
 }) {
   const meta = MODULE_META.RESEARCH;
 
@@ -54,6 +56,11 @@ export default function ResearchModule({
                 </p>
               )}
             </div>
+            {!answerLoading && answer && modelLabel && (
+              <div className="mt-1.5 font-mono text-[10px] tracking-[0.3px] text-core-from opacity-70">
+                ⟢ {modelLabel}
+              </div>
+            )}
             <div className="mb-1 mt-4 font-mono text-[11px] uppercase tracking-[0.5px] text-text-tertiary">
               출처
             </div>

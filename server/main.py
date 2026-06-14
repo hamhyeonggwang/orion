@@ -84,12 +84,19 @@ async def command(cmd: CommandIn) -> CommandOut:
 
 class AnswerIn(BaseModel):
     text: str
+    model: Optional[str] = None  # None/"auto"면 백엔드가 자동 선택
+
+
+@app.get("/models")
+async def models() -> dict:
+    """답변 모델 카탈로그 (프론트 셀렉터용)."""
+    return {"models": rag.ANSWER_MODELS, "default": rag.DEFAULT_MODEL}
 
 
 @app.post("/answer")
 async def answer(req: AnswerIn) -> dict:
-    """RESEARCH 후속 — vault 근거 LLM 답변 + 출처 hits. (검색보다 느림)"""
-    return await rag.answer(req.text)
+    """RESEARCH 후속 — vault 근거 LLM 답변 + 출처 hits + 사용 모델."""
+    return await rag.answer(req.text, model=req.model)
 
 
 @app.get("/recent")

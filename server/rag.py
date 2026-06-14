@@ -12,10 +12,35 @@ import os
 import httpx
 
 RAG_URL = os.environ.get("ORION_RAG_URL", "http://localhost:8001")
-# 답변 생성 모델 교체용. 미지정이면 RAG 서버 기본(config.LLM_MODEL) 사용.
-RAG_ANSWER_MODEL = os.environ.get("ORION_RAG_MODEL")
-# 로컬 생성은 느릴 수 있어 답변 타임아웃은 넉넉히.
+# 기본 모델 선택. "auto"면 질문 복잡도로 자동 선택. ORION_RAG_MODEL로 고정 가능.
+DEFAULT_MODEL = os.environ.get("ORION_RAG_MODEL", "auto")
 ANSWER_TIMEOUT = float(os.environ.get("ORION_RAG_ANSWER_TIMEOUT", "120"))
+
+# 답변 모델 카탈로그 (프론트 셀렉터가 /models로 가져감)
+ANSWER_MODELS: list[dict] = [
+    {"id": "auto", "label": "AUTO", "desc": "질문에 맞춰 자동 선택"},
+    {"id": "claude-opus-4-8", "label": "Opus", "desc": "가장 정밀 · Claude"},
+    {"id": "claude-sonnet-4-6", "label": "Sonnet", "desc": "균형 · Claude"},
+    {"id": "claude-haiku-4-5", "label": "Haiku", "desc": "신속 · Claude"},
+    {"id": "qwen2.5:7b", "label": "Local", "desc": "오프라인 · 로컬"},
+]
+_VALID = {m["id"] for m in ANSWER_MODELS}
+
+# 자동 선택 휴리스틱 키워드
+_DEEP = ("설명", "분석", "비교", "정리", "왜", "어떻게", "차이", "평가", "제안", "방법")
+_QUICK = ("뭐", "무엇", "란", "알려", "목록", "리스트", "정의", "이름")
+
+
+def resolve_model(model: str | None, query: str) -> str:
+    """model이 auto면 질문 복잡도로 구체 모델을 고른다."""
+    m = model if model in _VALID else DEFAULT_MODEL
+    if m != "auto":
+        return m
+    if len(query) >= 25 or any(k in query for k in _DEEP):
+        return "claude-opus-4-8"
+    if any(k in query for k in _QUICK):
+        return "claude-haiku-4-5"
+    return "claude-sonnet-4-6"
 
 
 async def search(query: str, top_k: int = 4) -> list[dict]:
@@ -32,16 +57,19 @@ async def search(query: str, top_k: int = 4) -> list[dict]:
         return []
 
 
-async def answer(query: str, top_k: int = 3) -> dict:
-    """OTwiki RAG에 검색+생성을 요청한다. 실패 시 {answer:"", hits:[]}."""
-    payload: dict = {"query": query, "top_k": top_k}
-    if RAG_ANSWER_MODEL:
-        payload["model"] = RAG_ANSWER_MODEL
+async def answer(query: str, model: str | None = None, top_k: int = 3) -> dict:
+    """OTwiki RAG에 검색+생성을 요청한다. 실패 시 {answer:"", hits:[], model}."""
+    resolved = resolve_model(model, query)
+    payload = {"query": query, "top_k": top_k, "model": resolved}
     try:
         async with httpx.AsyncClient(timeout=ANSWER_TIMEOUT) as client:
             r = await client.post(f"{RAG_URL}/api/answer", json=payload)
             r.raise_for_status()
             data = r.json()
-            return {"answer": data.get("answer", ""), "hits": data.get("hits", [])}
+            return {
+                "answer": data.get("answer", ""),
+                "hits": data.get("hits", []),
+                "model": resolved,
+            }
     except Exception:  # noqa: BLE001 — 실패는 빈 답변으로 흡수
-        return {"answer": "", "hits": []}
+        return {"answer": "", "hits": [], "model": resolved}

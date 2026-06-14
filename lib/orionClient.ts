@@ -27,6 +27,24 @@ export interface CommandResult {
 export interface AnswerResult {
   answer: string;
   hits: RagHit[];
+  model?: string; // 실제 답변에 쓰인 모델 (auto면 해소된 결과)
+}
+
+export interface ModelInfo {
+  id: string;
+  label: string;
+  desc: string;
+}
+
+/** 답변 모델 카탈로그. 실패 시 빈 배열. */
+export async function listModels(): Promise<ModelInfo[]> {
+  try {
+    const res = await fetch(`${API}/models`);
+    if (!res.ok) return [];
+    return (await res.json()).models ?? [];
+  } catch {
+    return [];
+  }
 }
 
 /** ?real=1일 때 명령을 백엔드로 보낸다. 실패 시 null → 호출부가 로컬 폴백. */
@@ -48,16 +66,18 @@ export async function sendCommand(
   }
 }
 
-/** RESEARCH 후속 — vault 근거 LLM 답변. 검색보다 느려서 카드 표시 후 별도 호출. */
+/** RESEARCH 후속 — vault 근거 LLM 답변. 검색보다 느려서 카드 표시 후 별도 호출.
+ *  model이 null/"auto"면 백엔드가 질문 복잡도로 자동 선택. */
 export async function requestAnswer(
   text: string,
+  model?: string,
   signal?: AbortSignal,
 ): Promise<AnswerResult | null> {
   try {
     const res = await fetch(`${API}/answer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, model }),
       signal,
     });
     if (!res.ok) return null;
