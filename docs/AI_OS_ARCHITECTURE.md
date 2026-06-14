@@ -173,13 +173,13 @@ ORION 웹앱 → ORION 백엔드(:8000) ─[RESEARCH]─▶ OTwiki RAG(:8001) PO
 
 ### 실행 방법 (검증됨)
 ```bash
-# RAG (시스템 파이썬 — chromadb/ollama/fastapi 설치돼 있음)
-python3 -m uvicorn server:app --app-dir ~/Documents/otwiki/OTwiki/rag --port 8001
-# ORION 백엔드
-server/.venv/bin/uvicorn main:app --app-dir server --port 8000
+# 백엔드 둘 다 한 번에 (RAG :8001 + Agent Router :8000, 키 자동 로드, Ctrl-C로 종료)
+./scripts/dev-backend.sh
 # 프론트
 npm run dev   # http://localhost:3000/?real=1
 ```
+> Claude 답변은 `ANTHROPIC_API_KEY`(~/.zshrc)가 필요. 없으면 로컬 모델로 폴백되며
+> `ORION_RAG_MODEL=qwen2.5:7b`로 띄우면 키 없이도 동작.
 > 검증: "ICF 활동과 참여란?" → 카드에 vault 4건 즉시 표시(p.210 등) → "답변 생성 중…"
 > → vault 근거 한국어 답변(ICF 정의·코드화 규칙) 표시 확인 (2026-06-14).
 > 답변 생성 ~60s(로컬 qwen2.5:7b) → 모델 교체 시 단축 예정.
@@ -196,7 +196,8 @@ npm run dev   # http://localhost:3000/?real=1
       우측 상단 셀렉터 + localStorage 저장 + 카드에 사용 모델 표시. `ANTHROPIC_API_KEY` 필요(~/.zshrc).
 - [x] vault **쓰기**(NOTE→노트 생성) 완료 · 2026-06-14 — NOTE 명령이 직전 RESEARCH 답변을
       `00_Inbox/`에 `.md`로 저장(frontmatter `source: ORION`). 읽기·답변·쓰기 닫힘.
-- [ ] 두 백엔드(ORION :8000 / RAG :8001) 동시 기동 묶기 (스크립트 또는 compose)
+- [x] 두 백엔드 동시 기동 — `scripts/dev-backend.sh` (RAG :8001 + Agent Router :8000,
+      `~/.zshrc`에서 `ANTHROPIC_API_KEY` 자동 로드, Ctrl-C로 둘 다 종료) · 2026-06-14
 - [ ] Claude/GPT 키 확보 시 #8 모델 라우팅 정책 (로컬 우선 vs 난이도 기반)
 - [x] Obsidian Vault 경로·구조 (#1/#5) — **`~/Documents/otwiki/OTwiki`** (OTwiki).
       이미 완성된 RAG 보유: `rag/`(ChromaDB+Ollama+FastAPI) · 컬렉션 `otwiki` **334청크**
