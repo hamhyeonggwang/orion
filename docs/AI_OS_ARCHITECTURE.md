@@ -22,7 +22,7 @@
 | 3 | AI 실행 서버 | Docker + Hermes | Docker 설치됨 · Hermes 미배치 |
 | 4 | 워크플로우 자동화 | n8n | 미구축 |
 | 5 | 장기 기억 (Memory) | Obsidian Vault | 미구축 (#1과 동일 vault) |
-| 6 | MCP 허브 | Filesystem / Obsidian / GitHub / Google Workspace | **OTwiki RAG에 HTTP 검색 연동 (슬라이스 B) · 정식 MCP는 추후** |
+| 6 | MCP 허브 | Filesystem / Obsidian / GitHub / Google Workspace | **OTwiki RAG에 HTTP 연동 — vault 검색·답변·쓰기 (슬라이스 B) · 정식 MCP는 추후** |
 | 7 | ORiON Agent Router | FastAPI | **구현·검증 완료 (슬라이스 A)** |
 | 8 | LLM 계층 | Hermes + Claude + GPT | **hermes3 분류 + Claude 답변(AUTO/수동 모델 선택)** · GPT 추후 |
 | 9 | 데이터베이스 | SQLite 또는 PostgreSQL | **SQLite 명령 로그 구현·검증** |
@@ -87,8 +87,8 @@
 
 - **A. 백엔드 골격** *(완료 2026-06-14)* — FastAPI 라우터(#7) + SQLite(#9) + Ollama
   `hermes3`(#8), 웹앱 `?real=1`로 연결해 명령을 LLM 라우팅으로 왕복.
-- **B. 지식·기억** *(검색+답변 완료 2026-06-14)* — OTwiki RAG(#6→#1/#5)에 HTTP 연동.
-  RESEARCH 명령 → vault 의미검색(즉시) + LLM 답변(후속) → 모듈 카드 표시. 다음: vault 쓰기.
+- **B. 지식·기억** *(검색+답변+쓰기 완료 2026-06-14)* — OTwiki RAG(#6→#1/#5)에 HTTP 연동.
+  RESEARCH → vault 의미검색(즉시)+LLM 답변(후속) · NOTE → 직전 답변을 vault에 노트로 저장.
 - **C. 로컬 LLM 정식화** — `hermes3` 도입 완료(#8) · 모델 라우팅(싼 로컬 ↔ Claude/GPT)은 추후.
 - **D. 자동화·패키징** — n8n(#4) + 전체 `docker-compose`로 한 번에 기동.
 
@@ -194,7 +194,8 @@ npm run dev   # http://localhost:3000/?real=1
 - [x] **Claude API 답변 + 모델 선택** 완료 · 2026-06-14 — generator provider 분기(claude→Anthropic,
       그 외→Ollama), `/models`·`/answer`로 AUTO(질문 복잡도 자동) / 수동(Opus·Sonnet·Haiku·Local) 선택,
       우측 상단 셀렉터 + localStorage 저장 + 카드에 사용 모델 표시. `ANTHROPIC_API_KEY` 필요(~/.zshrc).
-- [ ] vault **쓰기**(NOTE→노트 생성) — 슬라이스 B 다음
+- [x] vault **쓰기**(NOTE→노트 생성) 완료 · 2026-06-14 — NOTE 명령이 직전 RESEARCH 답변을
+      `00_Inbox/`에 `.md`로 저장(frontmatter `source: ORION`). 읽기·답변·쓰기 닫힘.
 - [ ] 두 백엔드(ORION :8000 / RAG :8001) 동시 기동 묶기 (스크립트 또는 compose)
 - [ ] Claude/GPT 키 확보 시 #8 모델 라우팅 정책 (로컬 우선 vs 난이도 기반)
 - [x] Obsidian Vault 경로·구조 (#1/#5) — **`~/Documents/otwiki/OTwiki`** (OTwiki).

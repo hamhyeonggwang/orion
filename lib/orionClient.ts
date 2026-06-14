@@ -36,6 +36,32 @@ export interface ModelInfo {
   desc: string;
 }
 
+export interface NoteResult {
+  saved: boolean;
+  path: string;
+  filename: string;
+}
+
+/** NOTE 후속 — vault에 노트 저장. 실패 시 null. */
+export async function saveNote(
+  title: string,
+  content: string,
+  signal?: AbortSignal,
+): Promise<NoteResult | null> {
+  try {
+    const res = await fetch(`${API}/note`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title, content }),
+      signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as NoteResult;
+  } catch {
+    return null;
+  }
+}
+
 /** 답변 모델 카탈로그. 실패 시 빈 배열. */
 export async function listModels(): Promise<ModelInfo[]> {
   try {

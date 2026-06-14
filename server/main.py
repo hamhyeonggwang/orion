@@ -99,6 +99,17 @@ async def answer(req: AnswerIn) -> dict:
     return await rag.answer(req.text, model=req.model)
 
 
+class NoteIn(BaseModel):
+    title: str = ""
+    content: str
+
+
+@app.post("/note")
+async def note(req: NoteIn) -> dict:
+    """NOTE 후속 — vault에 노트 저장. (직전 RESEARCH 내용을 기록)"""
+    return await rag.create_note(req.title, req.content)
+
+
 @app.get("/recent")
 async def recent(limit: int = 20) -> dict:
     return {"commands": db.recent(limit)}

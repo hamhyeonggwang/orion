@@ -8,12 +8,16 @@ import ResearchModule from "./modules/ResearchModule";
 import ScheduleModule from "./modules/ScheduleModule";
 import NoteModule from "./modules/NoteModule";
 
+type NoteState = "saving" | "done" | "error";
+
 function renderModule(
   active: ModuleKey,
   hits: RagHit[],
   answer: string,
   answerLoading: boolean,
   modelLabel: string,
+  noteState: NoteState | undefined,
+  notePath: string,
 ) {
   switch (active) {
     case "CLINIC":
@@ -31,7 +35,7 @@ function renderModule(
     case "SCHEDULE":
       return <ScheduleModule key="SCHEDULE" />;
     case "NOTE":
-      return <NoteModule key="NOTE" />;
+      return <NoteModule key="NOTE" saveState={noteState} notePath={notePath} />;
   }
 }
 
@@ -46,17 +50,30 @@ export default function SummonLayer({
   answer = "",
   answerLoading = false,
   modelLabel = "",
+  noteState,
+  notePath = "",
 }: {
   active: ModuleKey | null;
   hits?: RagHit[];
   answer?: string;
   answerLoading?: boolean;
   modelLabel?: string;
+  noteState?: NoteState;
+  notePath?: string;
 }) {
   return (
     <div className="pointer-events-none fixed inset-0 z-[3] flex items-center justify-center pb-[16vh]">
       <AnimatePresence mode="wait">
-        {active && renderModule(active, hits, answer, answerLoading, modelLabel)}
+        {active &&
+          renderModule(
+            active,
+            hits,
+            answer,
+            answerLoading,
+            modelLabel,
+            noteState,
+            notePath,
+          )}
       </AnimatePresence>
     </div>
   );

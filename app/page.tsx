@@ -11,9 +11,12 @@ import {
   sendCommand,
   requestAnswer,
   listModels,
+  saveNote,
   type RagHit,
   type ModelInfo,
 } from "@/lib/orionClient";
+
+type NoteState = "saving" | "done" | "error";
 import { HAND_CONTROL_DEFAULT } from "@/lib/handGestures";
 import type { HandControlState } from "@/lib/handGestures";
 import { useHandControl } from "@/lib/useHandControl";
@@ -30,6 +33,11 @@ export default function Home() {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [selectedModel, setSelectedModel] = useState("auto");
   const [usedModel, setUsedModel] = useState("");
+  // NOTE 저장 + 직전 RESEARCH 맥락(노트로 기록할 내용)
+  const [noteState, setNoteState] = useState<NoteState | undefined>(undefined);
+  const [notePath, setNotePath] = useState("");
+  const lastQuery = useRef("");
+  const lastAnswer = useRef("");
   const [status, setStatus] = useState(IDLE_STATUS);
   const [statusActive, setStatusActive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -97,6 +105,8 @@ export default function Home() {
     setAnswer("");
     setUsedModel("");
     setAnswerLoading(false);
+    setNoteState(undefined);
+    setNotePath("");
     setStatus("RETURNING TO CALM");
     setStatusActive(true);
     clearTimeout(timer.current);
@@ -134,10 +144,13 @@ export default function Home() {
           if (result.module === "DISMISS") dismiss();
           else if (result.module) {
             const isResearch = result.module === "RESEARCH";
+            const isNote = result.module === "NOTE";
             setHits(isResearch ? (result.hits ?? []) : []);
             setAnswer("");
             setUsedModel("");
             setAnswerLoading(isResearch);
+            setNoteState(isNote ? "saving" : undefined);
+            setNotePath("");
             summon(result.module, result.reply, `${result.module} · ${tag}`);
             // 검색 카드는 즉시 뜨고, 답변은 느리니 후속 호출로 채운다
             if (isResearch) {
@@ -145,6 +158,23 @@ export default function Home() {
                 setAnswer(a?.answer ?? "");
                 setUsedModel(a?.model ?? "");
                 setAnswerLoading(false);
+                if (a?.answer) {
+                  lastQuery.current = text;
+                  lastAnswer.current = a.answer;
+                }
+              });
+            }
+            // NOTE: 직전 RESEARCH 답변을 vault에 기록 (없으면 명령 자체를 메모로)
+            if (isNote) {
+              const hasCtx = !!lastAnswer.current;
+              saveNote(
+                hasCtx ? lastQuery.current : "메모",
+                hasCtx ? lastAnswer.current : text,
+              ).then((r) => {
+                if (r?.saved) {
+                  setNoteState("done");
+                  setNotePath(r.path);
+                } else setNoteState("error");
               });
             }
           } else showUnrecognized(result.reply || "UNRECOGNIZED");
@@ -159,6 +189,8 @@ export default function Home() {
         setAnswer("");
         setUsedModel("");
         setAnswerLoading(false);
+        setNoteState(undefined);
+        setNotePath("");
         summon(mod);
       } else showUnrecognized();
     },
@@ -200,6 +232,8 @@ export default function Home() {
         answer={answer}
         answerLoading={answerLoading}
         modelLabel={models.find((m) => m.id === usedModel)?.label ?? usedModel}
+        noteState={noteState}
+        notePath={notePath}
       />
 
       {/* 고요할 땐 코어 아래, 모듈이 뜨면 카드와 겹치지 않게 입력선 바로 위로 */}

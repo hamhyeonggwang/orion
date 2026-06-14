@@ -73,3 +73,17 @@ async def answer(query: str, model: str | None = None, top_k: int = 3) -> dict:
             }
     except Exception:  # noqa: BLE001 — 실패는 빈 답변으로 흡수
         return {"answer": "", "hits": [], "model": resolved}
+
+
+async def create_note(title: str, content: str) -> dict:
+    """vault에 노트를 저장한다. 실패 시 {saved:False}."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r = await client.post(
+                f"{RAG_URL}/api/note",
+                json={"title": title, "content": content},
+            )
+            r.raise_for_status()
+            return r.json()
+    except Exception:  # noqa: BLE001
+        return {"saved": False, "path": "", "filename": ""}
