@@ -88,7 +88,7 @@
 - **A. 백엔드 골격** *(완료 2026-06-14)* — FastAPI 라우터(#7) + SQLite(#9) + Ollama
   `hermes3`(#8), 웹앱 `?real=1`로 연결해 명령을 LLM 라우팅으로 왕복.
 - **B. 지식·기억** *(검색+답변+쓰기 완료 2026-06-14)* — OTwiki RAG(#6→#1/#5)에 HTTP 연동.
-  RESEARCH → vault 의미검색(즉시)+LLM 답변(후속) · NOTE → 직전 답변을 vault에 노트로 저장.
+  RESEARCH → vault 의미검색(즉시)+LLM 답변(후속) · NOTE → 직전 답변을 vault에 저장 + 즉시 인덱싱(기억 루프).
 - **C. 로컬 LLM 정식화** — `hermes3` 도입 완료(#8) · 모델 라우팅(싼 로컬 ↔ Claude/GPT)은 추후.
 - **D. 자동화·패키징** — n8n(#4) + 전체 `docker-compose`로 한 번에 기동.
 
