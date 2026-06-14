@@ -82,6 +82,16 @@ async def command(cmd: CommandIn) -> CommandOut:
     )
 
 
+class AnswerIn(BaseModel):
+    text: str
+
+
+@app.post("/answer")
+async def answer(req: AnswerIn) -> dict:
+    """RESEARCH 후속 — vault 근거 LLM 답변 + 출처 hits. (검색보다 느림)"""
+    return await rag.answer(req.text)
+
+
 @app.get("/recent")
 async def recent(limit: int = 20) -> dict:
     return {"commands": db.recent(limit)}

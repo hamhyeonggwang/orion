@@ -26,13 +26,40 @@ function HitRow({ hit }: { hit: RagHit }) {
   );
 }
 
-/** RESEARCH 모듈 — hits가 있으면 vault 검색 결과, 없으면 기존 목 지표(폴백) */
-export default function ResearchModule({ hits = [] }: { hits?: RagHit[] }) {
+/** RESEARCH 모듈 — hits가 있으면 vault 검색 결과(+답변), 없으면 기존 목 지표(폴백) */
+export default function ResearchModule({
+  hits = [],
+  answer = "",
+  answerLoading = false,
+}: {
+  hits?: RagHit[];
+  answer?: string;
+  answerLoading?: boolean;
+}) {
   const meta = MODULE_META.RESEARCH;
 
   if (hits.length > 0) {
     return (
       <PanelShell title={meta.title} sub={`OTwiki vault · ${hits.length}건`}>
+        {(answerLoading || answer) && (
+          <PanelItem>
+            <div className="pb-1">
+              {answerLoading ? (
+                <span className="animate-pulse font-mono text-[12px] tracking-[0.3px] text-text-secondary">
+                  vault 근거로 답변 생성 중…
+                </span>
+              ) : (
+                <p className="whitespace-pre-wrap text-[14px] leading-relaxed text-text-primary">
+                  {answer}
+                </p>
+              )}
+            </div>
+            <div className="mb-1 mt-4 font-mono text-[11px] uppercase tracking-[0.5px] text-text-tertiary">
+              출처
+            </div>
+            <div className="mb-1 h-px bg-[var(--glass-border)]" />
+          </PanelItem>
+        )}
         {hits.map((h, i) => (
           <HitRow key={`${h.source}-${i}`} hit={h} />
         ))}

@@ -24,6 +24,11 @@ export interface CommandResult {
   hits?: RagHit[]; // RESEARCH일 때 vault 의미검색 결과
 }
 
+export interface AnswerResult {
+  answer: string;
+  hits: RagHit[];
+}
+
 /** ?real=1일 때 명령을 백엔드로 보낸다. 실패 시 null → 호출부가 로컬 폴백. */
 export async function sendCommand(
   text: string,
@@ -38,6 +43,25 @@ export async function sendCommand(
     });
     if (!res.ok) return null;
     return (await res.json()) as CommandResult;
+  } catch {
+    return null;
+  }
+}
+
+/** RESEARCH 후속 — vault 근거 LLM 답변. 검색보다 느려서 카드 표시 후 별도 호출. */
+export async function requestAnswer(
+  text: string,
+  signal?: AbortSignal,
+): Promise<AnswerResult | null> {
+  try {
+    const res = await fetch(`${API}/answer`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as AnswerResult;
   } catch {
     return null;
   }

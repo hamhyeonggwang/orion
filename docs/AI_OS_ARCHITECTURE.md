@@ -87,8 +87,8 @@
 
 - **A. 백엔드 골격** *(완료 2026-06-14)* — FastAPI 라우터(#7) + SQLite(#9) + Ollama
   `hermes3`(#8), 웹앱 `?real=1`로 연결해 명령을 LLM 라우팅으로 왕복.
-- **B. 지식·기억** *(검색 완료 2026-06-14)* — OTwiki RAG(#6→#1/#5)에 HTTP 검색 연동.
-  RESEARCH 명령 → vault 의미검색 결과를 모듈 카드에 표시. 다음: RAG 답변 생성 · vault 쓰기.
+- **B. 지식·기억** *(검색+답변 완료 2026-06-14)* — OTwiki RAG(#6→#1/#5)에 HTTP 연동.
+  RESEARCH 명령 → vault 의미검색(즉시) + LLM 답변(후속) → 모듈 카드 표시. 다음: vault 쓰기.
 - **C. 로컬 LLM 정식화** — `hermes3` 도입 완료(#8) · 모델 라우팅(싼 로컬 ↔ Claude/GPT)은 추후.
 - **D. 자동화·패키징** — n8n(#4) + 전체 `docker-compose`로 한 번에 기동.
 
@@ -141,28 +141,34 @@ npm run dev          # http://localhost:3000/?real=1
 ## 7b. 슬라이스 B — 지식·기억 (검색)
 
 ### 목표
-RESEARCH 명령 → OTwiki vault 의미검색 → 관련 노트를 모듈 카드에 표시.
-"실제 지식 베이스에서 검색해 온다"를 증명. (답변 생성은 다음 단계)
+RESEARCH 명령 → OTwiki vault 의미검색(즉시) + LLM 답변(후속) → 모듈 카드에 표시.
+"실제 지식 베이스에서 검색해 근거 기반으로 답한다"를 증명.
 
-### 구성 (느슨한 결합)
+### 구성 (느슨한 결합 · 검색/답변 2단)
 ```
-ORION 웹앱 → ORION 백엔드(:8000) ──[module==RESEARCH]──▶ OTwiki RAG(:8001) POST /api/search
-                                  ◀── hits(문서·섹션·유사도·본문) ──┘
-            → RESEARCH 카드에 hits 표시 (없으면 기존 목 지표로 폴백)
+ORION 웹앱 → ORION 백엔드(:8000) ─[RESEARCH]─▶ OTwiki RAG(:8001) POST /api/search   (빠름)
+                                  ◀── hits ──┘  → 카드 즉시 표시
+            → (후속) POST /answer ─────────▶ OTwiki RAG POST /api/answer            (느림, 검색+생성)
+                                  ◀ {answer,hits} ┘  → 카드 상단에 답변 표시
 ```
 - OTwiki RAG는 기존 자산(`~/Documents/otwiki/OTwiki/rag`, ChromaDB+Ollama) 재사용.
-  포트 충돌 회피 위해 **8001**로 기동. 검색 전용 `POST /api/search` 1개만 추가함.
-- ORION은 `server/rag.py`(httpx)로 호출. RAG 부재·실패 시 빈 hits → 무대 안정.
+  포트 충돌 회피 위해 **8001**로 기동. `POST /api/search`(검색) · `POST /api/answer`(검색+생성) 추가.
+- ORION은 `server/rag.py`(httpx)로 호출. RAG 부재·실패 시 빈 hits/answer → 무대 안정.
+- 검색은 즉시(<1s) 카드를 띄우고, 답변은 후속 호출로 채워 "분석 중…" 로딩을 보여줌.
+- ⚠️ 로컬 답변 생성이 이 Mac에선 느림(~60s, qwen2.5:7b). **`ORION_RAG_MODEL` 환경변수로
+  답변 모델 교체 예정** (빠른 모델 또는 Claude). 검색만으로도 데모는 성립.
 
 ### 파일
 | 파일 | 책임 |
 |------|------|
-| `OTwiki/rag/server.py` | `POST /api/search` 추가 (생성 없이 검색 hits만) |
-| `server/rag.py` | OTwiki RAG 검색 클라이언트 (`ORION_RAG_URL`, 기본 :8001) |
-| `server/main.py` | RESEARCH면 `rag.search()` 호출 → `CommandOut.hits` |
-| `lib/orionClient.ts` | `RagHit` 타입 · `CommandResult.hits` |
-| `components/modules/ResearchModule.tsx` | hits 있으면 검색결과, 없으면 목 지표 |
-| `components/SummonLayer.tsx` | `hits`를 RESEARCH 모듈로 전달 |
+| `OTwiki/rag/server.py` | `POST /api/search`(검색) · `POST /api/answer`(검색+생성) 추가 |
+| `OTwiki/rag/generator.py` | 답변 길이 제한 `num_predict` 추가 (속도) |
+| `server/rag.py` | RAG 클라이언트 `search()`·`answer()` (`ORION_RAG_URL`·`ORION_RAG_MODEL`) |
+| `server/main.py` | RESEARCH면 `rag.search()`→`hits` · `POST /answer`→`rag.answer()` |
+| `lib/orionClient.ts` | `RagHit`·`AnswerResult` 타입 · `sendCommand()`·`requestAnswer()` |
+| `components/modules/ResearchModule.tsx` | 답변/로딩 + 검색결과(출처), 없으면 목 지표 |
+| `components/SummonLayer.tsx` | `hits`·`answer`·`answerLoading`를 RESEARCH로 전달 |
+| `app/page.tsx` | 검색 즉시 소환 + 답변 후속 호출 + 로딩 상태 |
 
 ### 실행 방법 (검증됨)
 ```bash
@@ -173,8 +179,9 @@ server/.venv/bin/uvicorn main:app --app-dir server --port 8000
 # 프론트
 npm run dev   # http://localhost:3000/?real=1
 ```
-> 검증: "ICF 활동과 참여 연구 자료" → RESEARCH 카드에 vault 4건(ICF 한글번역본
-> p.210 68% 등) 표시 확인 (2026-06-14).
+> 검증: "ICF 활동과 참여란?" → 카드에 vault 4건 즉시 표시(p.210 등) → "답변 생성 중…"
+> → vault 근거 한국어 답변(ICF 정의·코드화 규칙) 표시 확인 (2026-06-14).
+> 답변 생성 ~60s(로컬 qwen2.5:7b) → 모델 교체 시 단축 예정.
 
 ---
 
@@ -182,7 +189,10 @@ npm run dev   # http://localhost:3000/?real=1
 
 - [x] 슬라이스 A 실행·검증 (uvicorn → `/command` 6/6 분류 정확 → 웹앱 `?real=1` 왕복·해제, 상태줄 `LLM·hermes3` 노출 확인 · 2026-06-14)
 - [x] `hermes3` vs `qwen3:8b` → **hermes3 채택** (tool-use/JSON 분류 안정성, qwen3 thinking 누수 회피 · 2026-06-14)
-- [ ] 슬라이스 B 다음 — RAG **답변 생성**(generator 연동) · vault **쓰기**(NOTE→노트 생성)
+- [x] RAG **답변 생성**(generator 연동, 검색/답변 2단) 완료 · 2026-06-14
+- [ ] **답변 모델 교체** — 로컬 qwen2.5:7b가 ~60s로 느림. 빠른 로컬 모델 또는 Claude로
+      (`ORION_RAG_MODEL`). 필요시 스트리밍(`/api/chat` SSE 프록시)으로 체감 단축.
+- [ ] vault **쓰기**(NOTE→노트 생성) — 슬라이스 B 다음
 - [ ] 두 백엔드(ORION :8000 / RAG :8001) 동시 기동 묶기 (스크립트 또는 compose)
 - [ ] Claude/GPT 키 확보 시 #8 모델 라우팅 정책 (로컬 우선 vs 난이도 기반)
 - [x] Obsidian Vault 경로·구조 (#1/#5) — **`~/Documents/otwiki/OTwiki`** (OTwiki).

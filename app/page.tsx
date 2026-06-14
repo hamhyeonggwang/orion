@@ -6,7 +6,7 @@ import CommandBar from "@/components/CommandBar";
 import GestureHUD from "@/components/GestureHUD";
 import SummonLayer from "@/components/SummonLayer";
 import { demoStep, route } from "@/lib/commandRouter";
-import { sendCommand, type RagHit } from "@/lib/orionClient";
+import { sendCommand, requestAnswer, type RagHit } from "@/lib/orionClient";
 import { HAND_CONTROL_DEFAULT } from "@/lib/handGestures";
 import type { HandControlState } from "@/lib/handGestures";
 import { useHandControl } from "@/lib/useHandControl";
@@ -18,6 +18,8 @@ export default function Home() {
   const coreRef = useRef<CoreHandle>(null);
   const [active, setActive] = useState<ModuleKey | null>(null);
   const [hits, setHits] = useState<RagHit[]>([]);
+  const [answer, setAnswer] = useState("");
+  const [answerLoading, setAnswerLoading] = useState(false);
   const [status, setStatus] = useState(IDLE_STATUS);
   const [statusActive, setStatusActive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -64,6 +66,9 @@ export default function Home() {
   const dismiss = useCallback(() => {
     coreRef.current?.pulse();
     setActive(null);
+    setHits([]);
+    setAnswer("");
+    setAnswerLoading(false);
     setStatus("RETURNING TO CALM");
     setStatusActive(true);
     clearTimeout(timer.current);
@@ -100,8 +105,18 @@ export default function Home() {
             result.source === "llm" ? `LLM·${result.model ?? "?"}` : "FALLBACK";
           if (result.module === "DISMISS") dismiss();
           else if (result.module) {
-            setHits(result.module === "RESEARCH" ? (result.hits ?? []) : []);
+            const isResearch = result.module === "RESEARCH";
+            setHits(isResearch ? (result.hits ?? []) : []);
+            setAnswer("");
+            setAnswerLoading(isResearch);
             summon(result.module, result.reply, `${result.module} · ${tag}`);
+            // 검색 카드는 즉시 뜨고, 답변은 느리니 후속 호출로 채운다
+            if (isResearch) {
+              requestAnswer(text).then((a) => {
+                setAnswer(a?.answer ?? "");
+                setAnswerLoading(false);
+              });
+            }
           } else showUnrecognized(result.reply || "UNRECOGNIZED");
           return;
         }
@@ -111,6 +126,8 @@ export default function Home() {
       if (mod === "DISMISS") dismiss();
       else if (mod) {
         setHits([]);
+        setAnswer("");
+        setAnswerLoading(false);
         summon(mod);
       } else showUnrecognized();
     },
@@ -138,7 +155,12 @@ export default function Home() {
         ORION
       </div>
 
-      <SummonLayer active={active} hits={hits} />
+      <SummonLayer
+        active={active}
+        hits={hits}
+        answer={answer}
+        answerLoading={answerLoading}
+      />
 
       {/* 고요할 땐 코어 아래, 모듈이 뜨면 카드와 겹치지 않게 입력선 바로 위로 */}
       <div
