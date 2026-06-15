@@ -7,17 +7,21 @@
 
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel
 
 import db
 import llm
 import rag
+
+# 인터넷 노출(터널) 시 인증용 PIN. 비어 있으면(로컬) 검증하지 않음.
+ORION_PIN = os.environ.get("ORION_PIN", "")
 
 
 class CommandIn(BaseModel):
@@ -42,12 +46,29 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="ORiON Agent Router", version="0.1.0", lifespan=lifespan)
 
+
+# PIN 인증 — ORION_PIN이 설정돼 있으면 /health 외 모든 요청에 헤더를 요구.
+# (CORS preflight인 OPTIONS는 통과시켜 브라우저 사전요청이 막히지 않게 한다)
+@app.middleware("http")
+async def pin_guard(request: Request, call_next):
+    if (
+        ORION_PIN
+        and request.method != "OPTIONS"
+        and request.url.path != "/health"
+    ):
+        if request.headers.get("x-orion-pin") != ORION_PIN:
+            return JSONResponse({"detail": "unauthorized"}, status_code=401)
+    return await call_next(request)
+
+
+# 로컬 dev + Vercel(*.vercel.app) 허용. PIN으로 보호되므로 origin은 넉넉히.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
         "http://localhost:3000",
         "http://127.0.0.1:3000",
     ],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_methods=["*"],
     allow_headers=["*"],
 )

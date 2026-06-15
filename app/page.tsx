@@ -66,9 +66,13 @@ export default function Home() {
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
-  // 실제 모드면 답변 모델 목록 + 저장된 선택 복원
+  // 실제 모드면 PIN 확인(터널 보호) + 답변 모델 목록 + 저장된 선택 복원
   useEffect(() => {
     if (!realMode) return;
+    if (!localStorage.getItem("orion.pin")) {
+      const p = window.prompt("ORION 접속 PIN을 입력하세요");
+      if (p) localStorage.setItem("orion.pin", p);
+    }
     listModels().then(setModels);
     const saved = localStorage.getItem("orion.model");
     if (saved) setSelectedModel(saved);

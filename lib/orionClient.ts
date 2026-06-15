@@ -6,6 +6,16 @@ import type { RouteResult } from "./commandRouter";
 
 const API = process.env.NEXT_PUBLIC_ORION_API ?? "http://localhost:8000";
 
+/** JSON 헤더 + (있으면) PIN 인증 헤더. 터널로 노출된 백엔드 보호용. */
+function authHeaders(): Record<string, string> {
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (typeof window !== "undefined") {
+    const pin = localStorage.getItem("orion.pin");
+    if (pin) h["X-Orion-Pin"] = pin;
+  }
+  return h;
+}
+
 export interface RagHit {
   doc_title: string;
   section: string;
@@ -53,7 +63,7 @@ export async function streamAnswer(
   try {
     const res = await fetch(`${API}/answer/stream`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(),
       body: JSON.stringify({ text, model }),
     });
     if (!res.ok || !res.body) return false;
@@ -93,7 +103,7 @@ export async function saveNote(
   try {
     const res = await fetch(`${API}/note`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(),
       body: JSON.stringify({ title, content }),
       signal,
     });
@@ -107,7 +117,7 @@ export async function saveNote(
 /** 답변 모델 카탈로그. 실패 시 빈 배열. */
 export async function listModels(): Promise<ModelInfo[]> {
   try {
-    const res = await fetch(`${API}/models`);
+    const res = await fetch(`${API}/models`, { headers: authHeaders() });
     if (!res.ok) return [];
     return (await res.json()).models ?? [];
   } catch {
@@ -123,7 +133,7 @@ export async function sendCommand(
   try {
     const res = await fetch(`${API}/command`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(),
       body: JSON.stringify({ text }),
       signal,
     });
@@ -144,7 +154,7 @@ export async function requestAnswer(
   try {
     const res = await fetch(`${API}/answer`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders(),
       body: JSON.stringify({ text, model }),
       signal,
     });
