@@ -4,7 +4,15 @@
 
 import type { RouteResult } from "./commandRouter";
 
-const API = process.env.NEXT_PUBLIC_ORION_API ?? "http://localhost:8000";
+// 백엔드 주소: localStorage(런타임 ?api= 저장) > 빌드 환경변수 > 로컬 기본.
+// 터널 URL이 바뀌어도 재배포 없이 ?api=<주소> 한 번으로 갱신된다.
+function apiBase(): string {
+  if (typeof window !== "undefined") {
+    const saved = localStorage.getItem("orion.api");
+    if (saved) return saved;
+  }
+  return process.env.NEXT_PUBLIC_ORION_API ?? "http://localhost:8000";
+}
 
 /** JSON 헤더 + (있으면) PIN 인증 헤더. 터널로 노출된 백엔드 보호용. */
 function authHeaders(): Record<string, string> {
@@ -61,7 +69,7 @@ export async function streamAnswer(
   onModel: (m: string) => void,
 ): Promise<boolean> {
   try {
-    const res = await fetch(`${API}/answer/stream`, {
+    const res = await fetch(`${apiBase()}/answer/stream`, {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ text, model }),
@@ -101,7 +109,7 @@ export async function saveNote(
   signal?: AbortSignal,
 ): Promise<NoteResult | null> {
   try {
-    const res = await fetch(`${API}/note`, {
+    const res = await fetch(`${apiBase()}/note`, {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ title, content }),
@@ -117,7 +125,7 @@ export async function saveNote(
 /** 답변 모델 카탈로그. 실패 시 빈 배열. */
 export async function listModels(): Promise<ModelInfo[]> {
   try {
-    const res = await fetch(`${API}/models`, { headers: authHeaders() });
+    const res = await fetch(`${apiBase()}/models`, { headers: authHeaders() });
     if (!res.ok) return [];
     return (await res.json()).models ?? [];
   } catch {
@@ -131,7 +139,7 @@ export async function sendCommand(
   signal?: AbortSignal,
 ): Promise<CommandResult | null> {
   try {
-    const res = await fetch(`${API}/command`, {
+    const res = await fetch(`${apiBase()}/command`, {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ text }),
@@ -152,7 +160,7 @@ export async function requestAnswer(
   signal?: AbortSignal,
 ): Promise<AnswerResult | null> {
   try {
-    const res = await fetch(`${API}/answer`, {
+    const res = await fetch(`${apiBase()}/answer`, {
       method: "POST",
       headers: authHeaders(),
       body: JSON.stringify({ text, model }),

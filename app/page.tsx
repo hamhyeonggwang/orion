@@ -57,11 +57,14 @@ export default function Home() {
   const demoIdx = useRef(0);
 
   // ?demo=1 → 고정 시나리오 · ?real=1 → 백엔드 LLM 라우팅 · ?gesture=1 → 손 제어
+  // ?api=<주소> → 백엔드 주소를 저장(터널 URL 갱신용, 재배포 불필요)
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     setDemoMode(params.get("demo") === "1");
     setRealMode(params.get("real") === "1");
     setGestureMode(params.get("gesture") === "1");
+    const api = params.get("api");
+    if (api) localStorage.setItem("orion.api", api);
   }, []);
 
   useEffect(() => () => clearTimeout(timer.current), []);
